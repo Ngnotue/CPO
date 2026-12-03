@@ -33,6 +33,7 @@ function formatDate(value) {
 function createCard(item, fallbackLanguage = false) {
   const card = document.createElement("article");
   card.className = "resource-card";
+  window.CPO_APPEND_PUBLICATION_IMAGES(card, item, item.title || "Ressource", "resource-card-images");
   const meta = document.createElement("p");
   meta.className = "resource-meta";
   meta.textContent = `${t(`resources.kind.${item.kind}`)}${item.published_at ? ` · ${formatDate(item.published_at)}` : ""}${fallbackLanguage ? ` · ${t("resources.fallbackLabel")}` : ""}`;

@@ -372,7 +372,7 @@ export async function handleSupabaseRoute(request, response, url) {
         kind: `in.(${kinds.join(",")})`,
         published_at: `lte.${now}`,
         or: `(expires_at.is.null,expires_at.gt.${now})`,
-        order: "is_important.desc,published_at.desc,id.desc",
+        order: "published_at.desc,is_important.desc,id.desc",
         limit: String(limit),
         offset: String(offset)
       });

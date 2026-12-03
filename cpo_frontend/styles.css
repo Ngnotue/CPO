@@ -151,6 +151,28 @@ h1,h2,h3,p { margin-top:0; } h1,h2 { font-family:Fraunces,serif; font-weight:500
 .news-file-link,.staff-file-link { border-bottom:1px solid var(--ink); display:inline-block; font-size:11px; font-weight:700; margin:14px 12px 0 0; overflow-wrap:anywhere; padding-bottom:3px; }
 .site-footer .footer-staff-link { border-bottom:1px solid var(--line); font-size:11px; font-weight:700; letter-spacing:.08em; padding-bottom:5px; text-transform:uppercase; }
 
+/* Publication thumbnails and responsive public feeds */
+.news-entry-summary { color:var(--ink-soft); font-size:14px; line-height:1.65; margin:0; overflow-wrap:anywhere; }
+.news-entry-images,.resource-card-images,.publication-detail-images { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); margin:0 0 18px; }
+.publication-image-link { aspect-ratio:16/10; background:var(--paper-strong); display:block; min-width:0; overflow:hidden; }
+.publication-image-link img { display:block; height:100%; object-fit:cover; transition:transform .35s ease; width:100%; }
+.publication-image-link:hover img,.publication-image-link:focus-visible img { transform:scale(1.035); }
+.publication-detail-images { margin-bottom:28px; }
+.publication-detail-images .publication-image-link { aspect-ratio:auto; }
+.publication-detail-images img { max-height:640px; object-fit:contain; }
+.news-error { border-block:1px solid var(--line); margin:0 auto; max-width:1200px; padding:24px 0; }
+.news-error h3 { font-family:Fraunces,serif; font-size:clamp(23px,3vw,34px); font-weight:500; margin:0 0 10px; }
+.news-error p { color:var(--ink-soft); margin:0 0 12px; }
+.news-retry { background:transparent; border:0; border-bottom:1px solid var(--ink); color:var(--ink); cursor:pointer; font:inherit; font-size:12px; font-weight:700; padding:0 0 5px; }
+.news-more { display:flex; margin:28px auto 0; }
+.news-more[hidden] { display:none; }
+@media(max-width:900px) { .news-feed { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) { .news-feed { grid-template-columns:1fr; } .news-empty { align-items:start; grid-template-columns:1fr; } .news-empty .text-link { grid-column:auto; } .news-entry-images,.resource-card-images,.publication-detail-images { grid-template-columns:1fr; } }
+.founder-portrait { aspect-ratio:auto; padding:0; }
+.founder-portrait img { display:block; height:auto; max-height:520px; max-width:100%; object-fit:contain; width:100%; }
+.founder-portrait img[hidden],.founder-photo-fallback[hidden] { display:none; }
+.founder-photo-fallback { align-items:center; aspect-ratio:4/5; background:repeating-linear-gradient(135deg,transparent 0 18px,rgba(18,52,91,.04) 18px 19px),var(--paper-strong); color:var(--ink); display:flex; font-family:Fraunces,serif; font-size:clamp(64px,9vw,112px); justify-content:center; letter-spacing:-.07em; width:100%; }
+
 /* Portail personnel CPO */
 .staff-header { position:relative; }
 .staff-back { border-bottom:1px solid currentColor; font-size:11px; font-weight:700; letter-spacing:.07em; padding-bottom:5px; text-transform:uppercase; }

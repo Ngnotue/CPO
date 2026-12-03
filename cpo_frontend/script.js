@@ -47,7 +47,8 @@ Object.assign(translations.fr, {
   "resources.search.placeholder": "Titre, catégorie ou mot-clé",
   "resources.empty.filtered.title": "Aucune ressource ne correspond à ces critères.",
   "resources.empty.filtered.copy": "Modifiez la recherche ou le type de ressource, ou effacez les filtres.",
-  "resources.empty.reset": "Effacer la recherche et les filtres"
+  "resources.empty.reset": "Effacer la recherche et les filtres",
+  "founder.photo": "Noguem Georges, fondateur du CPO"
 });
 Object.assign(translations.en, {
   "news.important": "Featured",
@@ -59,7 +60,8 @@ Object.assign(translations.en, {
   "resources.search.placeholder": "Title, category or keyword",
   "resources.empty.filtered.title": "No resources match these criteria.",
   "resources.empty.filtered.copy": "Change your search or resource type, or clear the filters.",
-  "resources.empty.reset": "Clear search and filters"
+  "resources.empty.reset": "Clear search and filters",
+  "founder.photo": "Noguem Georges, founder of CPO"
 });
 
 window.CPO_TRANSLATIONS = translations;
@@ -87,6 +89,28 @@ const requiredTranslationKeys = new Set(Object.keys(translations.fr));
 const missingEnglishTranslations = [...requiredTranslationKeys].filter((key) => !(key in translations.en));
 if (missingEnglishTranslations.length) console.warn("Missing English translations:", missingEnglishTranslations);
 
+window.CPO_APPEND_PUBLICATION_IMAGES = (container, item, altText, className = "publication-image-gallery") => {
+  const images = (item.files || []).filter((file) => ["image/jpeg", "image/png"].includes(file.content_type) && file.url);
+  if (!images.length) return;
+  const gallery = document.createElement("div");
+  gallery.className = className;
+  for (const file of images) {
+    const link = document.createElement("a");
+    link.className = "publication-image-link";
+    link.href = file.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const image = document.createElement("img");
+    image.src = file.url;
+    image.alt = images.length > 1 && file.name ? `${altText} — ${file.name}` : altText;
+    image.loading = "lazy";
+    image.decoding = "async";
+    link.append(image);
+    gallery.append(link);
+  }
+  container.append(gallery);
+};
+
 const root = document.documentElement;
 function readPreference(key, allowedValues, fallback) {
   try {
@@ -113,6 +137,7 @@ let publicationController = null;
 function renderNewsEntry(item, language) {
   const article = document.createElement("article");
   article.className = `news-entry${item.is_important ? " news-entry--important" : ""}`;
+  window.CPO_APPEND_PUBLICATION_IMAGES(article, item, item.title || "Publication", "news-entry-images");
   const formatter = new Intl.DateTimeFormat(language === "en" ? "en-GB" : "fr-FR", { dateStyle: "long" });
   const meta = document.createElement("p");
   meta.className = "news-entry-meta";
@@ -120,7 +145,9 @@ function renderNewsEntry(item, language) {
   const title = document.createElement("h3");
   title.textContent = item.title || "";
   const summary = document.createElement("p");
-  summary.textContent = item.summary || "";
+  summary.className = "news-entry-summary";
+  const preview = (item.summary || item.body || "").trim();
+  summary.textContent = preview.length > 220 ? `${preview.slice(0, 217).trimEnd()}…` : preview;
   article.append(meta);
   if (item.is_important === true) {
     const importance = document.createElement("span");
@@ -281,6 +308,17 @@ nav?.querySelectorAll("a").forEach((link) => link.addEventListener("click", () =
   nav.classList.remove("is-open");
   menuToggle?.setAttribute("aria-expanded", "false");
 }));
+
+const founderImage = document.querySelector("[data-founder-image]");
+const founderImageFallback = document.querySelector("[data-founder-image-fallback]");
+function showFounderImageFallback() {
+  if (founderImage) founderImage.hidden = true;
+  if (founderImageFallback) founderImageFallback.hidden = false;
+}
+if (founderImage) {
+  founderImage.addEventListener("error", showFounderImageFallback);
+  if (founderImage.complete && !founderImage.naturalWidth) showFounderImageFallback();
+}
 
 if ("IntersectionObserver" in window) {
   const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {

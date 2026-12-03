@@ -239,7 +239,7 @@ test("public publication feed supports published course and exercise resources w
     assert.equal(requestUrl.searchParams.get("kind"), "in.(course,exercise,resource)");
     assert.equal(requestUrl.searchParams.get("limit"), "12");
     assert.equal(requestUrl.searchParams.get("offset"), "12");
-    assert.equal(requestUrl.searchParams.get("order"), "is_important.desc,published_at.desc,id.desc");
+    assert.equal(requestUrl.searchParams.get("order"), "published_at.desc,is_important.desc,id.desc");
   } finally {
     globalThis.fetch = originalFetch;
     if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl;
@@ -321,7 +321,7 @@ test("public publication pagination has a stable unique tie-breaker", async () =
   try {
     const { response } = await call("/api/publications?kind=resource&locale=fr&limit=12&offset=0");
     assert.equal(response.status, 200);
-    assert.equal(requestUrl.searchParams.get("order"), "is_important.desc,published_at.desc,id.desc");
+    assert.equal(requestUrl.searchParams.get("order"), "published_at.desc,is_important.desc,id.desc");
   } finally {
     globalThis.fetch = originalFetch;
     if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl;
@@ -374,7 +374,7 @@ test("public news feed supports later pages without weakening visibility filters
     assert.equal(requestUrl.searchParams.get("visibility"), "eq.public");
     assert.match(requestUrl.searchParams.get("published_at"), /^lte\./);
     assert.match(requestUrl.searchParams.get("or"), /^\(expires_at\.is\.null,expires_at\.gt\./);
-    assert.equal(requestUrl.searchParams.get("order"), "is_important.desc,published_at.desc,id.desc");
+    assert.equal(requestUrl.searchParams.get("order"), "published_at.desc,is_important.desc,id.desc");
   } finally {
     globalThis.fetch = originalFetch;
     if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl;
