@@ -1,0 +1,14 @@
+{
+  "name": "cpo-hostinger-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node cpo_backend/server.js",
+    "test": "npm --prefix cpo_backend test"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "nodemailer": "^10.4.0"
+  }
+}
