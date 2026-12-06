@@ -277,7 +277,7 @@ function applyLanguage(language) {
   if (languageToggle) languageToggle.setAttribute("aria-label", language === "fr" ? "Passer en anglais" : "Switch to French");
   const nav = document.querySelector(".main-nav");
   const menuToggle = document.querySelector("[data-menu-toggle]");
-  if (nav && menuToggle) menuToggle.setAttribute("aria-label", language === "fr" ? "Ouvrir le menu" : "Open menu");
+  if (nav && menuToggle) updateMenuLabel(menuToggle, nav.classList.contains("is-open"), language);
   applyTheme(currentTheme);
   savePreference("cpo-language", language);
   loadPublications(language);
@@ -298,16 +298,32 @@ applyTheme(currentTheme);
 document.querySelector("[data-language-toggle]")?.addEventListener("click", () => applyLanguage(currentLanguage === "fr" ? "en" : "fr"));
 document.querySelector("[data-theme-toggle]")?.addEventListener("click", () => applyTheme(currentTheme === "light" ? "dark" : "light"));
 
+function updateMenuLabel(toggle, isOpen, language) {
+  toggle.setAttribute("aria-label", language === "fr"
+    ? (isOpen ? "Fermer le menu" : "Ouvrir le menu")
+    : (isOpen ? "Close menu" : "Open menu"));
+}
+
 const menuToggle = document.querySelector("[data-menu-toggle]");
 const nav = document.querySelector(".main-nav");
+function setMenuOpen(isOpen) {
+  if (!nav || !menuToggle) return;
+  nav.classList.toggle("is-open", isOpen);
+  menuToggle.setAttribute("aria-expanded", String(isOpen));
+  updateMenuLabel(menuToggle, isOpen, currentLanguage);
+}
 menuToggle?.addEventListener("click", () => {
-  const isOpen = nav.classList.toggle("is-open");
-  menuToggle.setAttribute("aria-expanded", isOpen);
+  if (nav) setMenuOpen(!nav.classList.contains("is-open"));
 });
 nav?.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => {
-  nav.classList.remove("is-open");
-  menuToggle?.setAttribute("aria-expanded", "false");
+  setMenuOpen(false);
 }));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && nav?.classList.contains("is-open")) {
+    setMenuOpen(false);
+    menuToggle?.focus();
+  }
+});
 
 const founderImage = document.querySelector("[data-founder-image]");
 const founderImageFallback = document.querySelector("[data-founder-image-fallback]");
