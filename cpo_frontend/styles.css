@@ -239,3 +239,5 @@ h1,h2,h3,p { margin-top:0; } h1,h2 { font-family:Fraunces,serif; font-weight:500
 /* Keep the dynamically added contact-topic select in the same visual language as the form fields. */
 .contact-form select { background:transparent; border:0; color:var(--ink); cursor:pointer; font:inherit; min-width:0; outline:0; padding:2px 0; width:100%; }
 .contact-form select:focus { box-shadow:0 1px var(--ink); }
+select option { background-color:var(--paper); color:var(--ink); }
+select option:checked { background-color:var(--paper-strong); color:var(--ink); }
