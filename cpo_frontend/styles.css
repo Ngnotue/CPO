@@ -234,3 +234,7 @@ h1,h2,h3,p { margin-top:0; } h1,h2 { font-family:Fraunces,serif; font-weight:500
 @media(max-width:850px) { .staff-main { padding:60px 6vw 80px; } .staff-dashboard { grid-template-columns:1fr; } }
 @media(max-width:520px) { .staff-field-grid { grid-template-columns:1fr; } .staff-welcome,.staff-module-heading { align-items:flex-start; flex-direction:column; } .staff-list-row { align-items:flex-start; flex-direction:column; } .staff-list-actions { flex-wrap:wrap; } }
 @media(max-width:700px) { .resources-grid { grid-template-columns:1fr; } .resources-toolbar { align-items:stretch; flex-direction:column; } .resources-toolbar select,.resources-toolbar input { width:100%; } }
+
+/* Keep the dynamically added contact-topic select in the same visual language as the form fields. */
+.contact-form select { background:transparent; border:0; color:var(--ink); cursor:pointer; font:inherit; min-width:0; outline:0; padding:2px 0; width:100%; }
+.contact-form select:focus { box-shadow:0 1px var(--ink); }
