@@ -89,12 +89,12 @@ h1,h2,h3,p { margin-top:0; } h1,h2 { font-family:Fraunces,serif; font-weight:500
 .founder-portrait { align-items:center; aspect-ratio:4/5; background:repeating-linear-gradient(135deg,transparent 0 18px,rgba(18,52,91,.04) 18px 19px),var(--paper-strong); border:1px solid var(--line); color:var(--ink-soft); display:flex; flex-direction:column; justify-content:center; margin:0; max-height:520px; max-width:420px; padding:24px; text-align:center; width:100%; }
 .founder-portrait-mark { color:var(--ink); font-family:Fraunces,serif; font-size:clamp(64px,9vw,112px); letter-spacing:-.07em; line-height:1; }
 .founder-portrait figcaption { font-size:11px; font-weight:700; letter-spacing:.1em; margin-top:24px; max-width:24ch; text-transform:uppercase; }
-.page-hero { background:linear-gradient(135deg, rgba(18,52,91,.96), rgba(62,123,170,.88)); color:var(--white); padding:clamp(120px,18vw,200px) 8vw 70px; }
+.page-hero { background:linear-gradient(135deg, rgba(18,52,91,.96), rgba(62,123,170,.88)); color:#f8fbfd; padding:clamp(120px,18vw,200px) 8vw 70px; }
 .page-hero-inner, .page-shell, .info-grid { margin:auto; max-width:1200px; }
 .page-hero-inner { display:grid; gap:32px; }
 .page-hero .eyebrow { color:var(--accent); margin-bottom:18px; }
-.page-hero h1 { color:var(--white); margin-bottom:16px; }
-.page-hero h1 em { color:var(--white); }
+.page-hero h1 { color:#f8fbfd; margin-bottom:16px; }
+.page-hero h1 em { color:#f8fbfd; }
 .page-hero p { color:rgba(248,251,253,.82); font-size:18px; max-width:60ch; }
 .page-shell { display:grid; gap:48px; padding:clamp(60px,7vw,100px) 8vw; }
 .text-block { background:rgba(255,255,255,.28); border:1px solid var(--line); border-radius:22px; box-shadow:0 18px 34px rgba(18,52,91,.06); padding:clamp(28px,4vw,42px); }
