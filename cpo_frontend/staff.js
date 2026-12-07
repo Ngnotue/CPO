@@ -1,4 +1,4 @@
-import { uploadPublicationFiles } from "./publication-upload.js";
+import { DEFAULT_MAX_UPLOAD_BYTES, uploadPublicationFiles } from "./publication-upload.js";
 
 const loginPanel = document.querySelector("[data-login-panel]");
 const workspace = document.querySelector("[data-staff-workspace]");
@@ -12,7 +12,10 @@ let editingFiles = [];
 let completedUploadFiles = new WeakSet();
 let publicationOffset = 0;
 let publicationListVersion = 0;
+let publicationSearchTimer = null;
 const STAFF_PUBLICATION_PAGE_SIZE = 50;
+const BYTES_PER_MIB = 1024 * 1024;
+let maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES;
 
 async function request(path, options = {}) {
   const response = await fetch(path, {
@@ -71,6 +74,8 @@ function setAuthenticated(profile) {
   workspace.hidden = false;
   document.querySelector("[data-staff-name]").textContent = profile.full_name;
   document.querySelector("[data-staff-role]").textContent = profile.role === "admin" ? "Administration CPO" : `Professeur${profile.subject ? ` · ${profile.subject}` : ""}`;
+  document.querySelector("[data-publication-author-field]").hidden = profile.role !== "admin";
+  document.querySelector("[data-publication-list-title]").textContent = profile.role === "admin" ? "Contenus du collège" : "Mes contenus";
   const forceChange = profile.must_change_password === true;
   passwordPanel.hidden = !forceChange;
   dashboard.hidden = forceChange;
@@ -94,9 +99,184 @@ async function loadSession() {
 }
 
 async function refreshDashboard() {
+  await Promise.all([loadPortalSettings(), loadMetadata()]);
   await loadPublicationsForStaff();
   if (currentProfile?.role !== "admin") return;
-  await Promise.all([loadTeachers(), loadPrivateResults(), loadAuditLog()]);
+  await Promise.all([loadTeachers(), loadPrivateResults(), loadAuditLog(), loadStorageUsage()]);
+}
+
+function displayUploadLimit(bytes) {
+  const mib = bytes / BYTES_PER_MIB;
+  return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(mib)} Mo`;
+}
+
+async function loadPortalSettings() {
+  try {
+    const settings = await request("/api/staff/settings");
+    const bytes = Number(settings.max_upload_size_bytes);
+    if (!Number.isSafeInteger(bytes) || bytes < 1) throw new Error("La taille maximale des fichiers reçue est invalide.");
+    maxUploadBytes = bytes;
+    document.querySelector("[data-upload-limit-label]").textContent = displayUploadLimit(bytes);
+    if (currentProfile?.role === "admin") {
+      const publicationLimitForm = document.querySelector("[data-publication-limit-form]");
+      if (Number.isSafeInteger(settings.teacher_active_publication_limit)) {
+        publicationLimitForm.elements.teacher_active_publication_limit.value = String(settings.teacher_active_publication_limit);
+      }
+      document.querySelector("[data-upload-size-form]").elements.max_upload_size_mib.value = String(Math.ceil(bytes / BYTES_PER_MIB));
+    }
+  } catch (error) {
+    if (currentProfile?.role === "admin") feedback("[data-upload-size-feedback]", error.message, true);
+    else feedback("[data-publication-feedback]", error.message, true);
+  }
+}
+
+function populateCurriculumSelect(selector, entries, emptyLabel) {
+  const select = document.querySelector(selector);
+  const selected = select.value;
+  select.replaceChildren(new Option(emptyLabel, ""));
+  for (const entry of entries) {
+    const option = new Option(`${entry.name}${entry.is_active ? "" : " (désactivée)"}`, entry.id);
+    option.disabled = !entry.is_active;
+    select.add(option);
+  }
+  select.value = selected;
+}
+
+function renderCurriculumList(selector, entries, type) {
+  const list = document.querySelector(selector);
+  list.replaceChildren();
+  for (const entry of entries) {
+    const row = document.createElement("article");
+    row.className = "staff-list-row";
+    const copy = document.createElement("div");
+    addText(copy, "h3", "", entry.name);
+    const details = type === "class" ? `Ordre ${entry.sort_order} · ${entry.is_active ? "Active" : "Désactivée"}` : (entry.is_active ? "Active" : "Désactivée");
+    addText(copy, "p", "staff-list-meta", details);
+    const toggle = addText(row, "button", "staff-secondary", entry.is_active ? "Désactiver" : "Réactiver");
+    toggle.type = "button";
+    toggle.addEventListener("click", async () => {
+      toggle.disabled = true;
+      try {
+        await request(`/api/staff/metadata/${type === "class" ? "classes" : "subjects"}/${encodeURIComponent(entry.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ is_active: !entry.is_active })
+        });
+        await loadMetadata();
+      } catch (error) {
+        feedback(type === "class" ? "[data-class-feedback]" : "[data-subject-feedback]", error.message, true);
+        toggle.disabled = false;
+      }
+    });
+    row.prepend(copy);
+    list.append(row);
+  }
+  if (!entries.length) addText(list, "p", "staff-list-empty", type === "class" ? "Aucune classe enregistrée." : "Aucune matière enregistrée.");
+}
+
+async function loadMetadata() {
+  try {
+    const { classes = [], subjects = [] } = await request("/api/staff/metadata");
+    populateCurriculumSelect("[data-class-select]", classes, "Toutes les classes");
+    populateCurriculumSelect("[data-subject-select]", subjects, "Toutes les matières");
+    if (currentProfile?.role === "admin") {
+      renderCurriculumList("[data-class-list]", classes, "class");
+      renderCurriculumList("[data-subject-list]", subjects, "subject");
+    }
+  } catch (error) {
+    feedback("[data-publication-feedback]", error.message, true);
+    if (currentProfile?.role === "admin") {
+      addText(document.querySelector("[data-class-list]"), "p", "staff-list-empty is-error", error.message);
+      addText(document.querySelector("[data-subject-list]"), "p", "staff-list-empty is-error", error.message);
+    }
+  }
+}
+
+function formatStorageBytes(value) {
+  try {
+    const bytes = BigInt(value);
+    if (bytes < 1024n) return `${bytes.toString()} octets`;
+    const units = ["Ko", "Mo", "Go", "To", "Po"];
+    let unitIndex = -1;
+    let size = Number(bytes);
+    do {
+      size /= 1024;
+      unitIndex += 1;
+    } while (size >= 1024 && unitIndex < units.length - 1);
+    return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(size)} ${units[unitIndex]}`;
+  } catch {
+    return "Taille inconnue";
+  }
+}
+
+async function loadStorageUsage() {
+  const container = document.querySelector("[data-storage-usage]");
+  const refresh = document.querySelector("[data-storage-refresh]");
+  container.setAttribute("aria-busy", "true");
+  const loading = document.createElement("p");
+  loading.className = "staff-list-empty";
+  loading.textContent = "Chargement de l’utilisation…";
+  container.replaceChildren(loading);
+  refresh.disabled = true;
+  try {
+    const { buckets = [], largest_files: largestFiles = [] } = await request("/api/staff/storage");
+    container.replaceChildren();
+    const table = document.createElement("table");
+    table.className = "storage-usage-table";
+    table.innerHTML = "<thead><tr><th scope=\"col\">Espace</th><th scope=\"col\">Fichiers</th><th scope=\"col\">Utilisé</th></tr></thead>";
+    const body = document.createElement("tbody");
+    const bucketNames = { "cpo-public": "Images publiques", "cpo-private-documents": "Documents du collège" };
+    let totalBytes = 0n;
+    for (const bucketId of Object.keys(bucketNames)) {
+      const bucket = buckets.find((item) => item.bucket_id === bucketId);
+      const bytes = BigInt(bucket?.used_bytes || "0");
+      totalBytes += bytes;
+      const row = document.createElement("tr");
+      addText(row, "th", "", bucketNames[bucketId]).setAttribute("scope", "row");
+      addText(row, "td", "", new Intl.NumberFormat("fr-FR").format(Number(bucket?.object_count) || 0));
+      addText(row, "td", "", formatStorageBytes(bytes.toString()));
+      body.append(row);
+    }
+    const total = document.createElement("tr");
+    total.className = "storage-usage-total";
+    addText(total, "th", "", "Total utilisé").setAttribute("scope", "row");
+    addText(total, "td", "", new Intl.NumberFormat("fr-FR").format(buckets.reduce((sum, bucket) => sum + (Number(bucket.object_count) || 0), 0)));
+    addText(total, "td", "", formatStorageBytes(totalBytes.toString()));
+    body.append(total);
+    table.append(body);
+    container.append(table);
+
+    const heading = addText(container, "h3", "storage-usage-subtitle", "Fichiers les plus volumineux");
+    heading.id = "storage-largest-files-title";
+    if (!largestFiles.length) {
+      addText(container, "p", "staff-list-empty", "Aucun fichier n’est stocké pour le moment.");
+    } else {
+      const largestTable = document.createElement("table");
+      largestTable.className = "storage-usage-table storage-largest-files";
+      largestTable.setAttribute("aria-labelledby", heading.id);
+      largestTable.innerHTML = "<thead><tr><th scope=\"col\">Fichier</th><th scope=\"col\">Espace</th><th scope=\"col\">Taille</th></tr></thead>";
+      const largestBody = document.createElement("tbody");
+      for (const file of largestFiles) {
+        const row = document.createElement("tr");
+        addText(row, "th", "", file.name).setAttribute("scope", "row");
+        addText(row, "td", "", bucketNames[file.bucket_id] || file.bucket_id);
+        addText(row, "td", "", formatStorageBytes(file.size_bytes));
+        largestBody.append(row);
+      }
+      largestTable.append(largestBody);
+      container.append(largestTable);
+    }
+  } catch (error) {
+    const message = document.createElement("p");
+    message.className = "staff-list-empty is-error";
+    message.textContent = error.message;
+    container.replaceChildren(message);
+    const retry = addText(container, "button", "staff-secondary", "Réessayer");
+    retry.type = "button";
+    retry.addEventListener("click", loadStorageUsage, { once: true });
+  } finally {
+    container.setAttribute("aria-busy", "false");
+    refresh.disabled = false;
+  }
 }
 
 async function loadPublicationsForStaff({ append = false } = {}) {
@@ -107,12 +287,16 @@ async function loadPublicationsForStaff({ append = false } = {}) {
     publicationOffset = 0;
     list.replaceChildren();
     more.hidden = true;
+    more.textContent = "Voir plus";
   } else {
     more.disabled = true;
   }
   try {
     const state = document.querySelector("[data-publication-state]")?.value || "all";
-    const { items = [], hasMore = false } = await request(`/api/staff/publications?state=${encodeURIComponent(state)}&offset=${publicationOffset}`);
+    const search = document.querySelector("[data-publication-search]")?.value.trim() || "";
+    const query = new URLSearchParams({ state, offset: String(publicationOffset) });
+    if (search) query.set("q", search);
+    const { items = [], hasMore = false } = await request(`/api/staff/publications?${query}`);
     if (version !== publicationListVersion) return;
     if (!items.length && !append) {
       addText(list, "p", "staff-list-empty", "Aucun contenu pour l'instant.");
@@ -182,9 +366,10 @@ async function loadPublicationsForStaff({ append = false } = {}) {
 function editPublication(item) {
   const form = document.querySelector("[data-publication-form]");
   editingPublicationId = item.id;
+  document.querySelector("[data-publication-author-field]").hidden = true;
   completedUploadFiles = new WeakSet();
   form.elements.id.value = item.id;
-  for (const field of ["title", "kind", "locale", "category", "summary", "body", "status", "visibility"]) {
+  for (const field of ["title", "kind", "locale", "category", "summary", "body", "status", "visibility", "class_id", "subject_id"]) {
     if (form.elements[field]) form.elements[field].value = item[field] ?? (field === "locale" ? "fr" : "");
   }
   form.elements.expires_at.value = toLocalDateTimeValue(item.expires_at);
@@ -198,6 +383,7 @@ function editPublication(item) {
 
 function resetEditor() {
   editingPublicationId = "";
+  document.querySelector("[data-publication-author-field]").hidden = currentProfile?.role !== "admin";
   editingFiles = [];
   completedUploadFiles = new WeakSet();
   document.querySelector("[data-publication-form]").reset();
@@ -261,6 +447,15 @@ async function loadTeachers() {
   list.replaceChildren();
   try {
     const { teachers = [] } = await request("/api/staff/teachers");
+    const activeTeachers = teachers.filter((entry) => entry.role === "teacher" && entry.is_active);
+    const authorSelect = document.querySelector("[data-publication-author]");
+    const authorValue = authorSelect.value;
+    authorSelect.replaceChildren(new Option("Moi, l’administrateur", ""));
+    for (const teacher of activeTeachers) {
+      const option = new Option(`${teacher.full_name}${teacher.subject ? ` · ${teacher.subject}` : ""}`, teacher.id);
+      authorSelect.add(option);
+    }
+    if (activeTeachers.some((teacher) => teacher.id === authorValue)) authorSelect.value = authorValue;
     for (const teacher of teachers.filter((entry) => entry.role === "teacher")) {
       const row = document.createElement("article");
       row.className = "staff-list-row";
@@ -356,6 +551,11 @@ document.querySelector("[data-logout]").addEventListener("click", async () => {
 });
 document.querySelector("[data-reset-editor]").addEventListener("click", resetEditor);
 document.querySelector("[data-publication-state]").addEventListener("change", () => loadPublicationsForStaff());
+document.querySelector("[data-publication-search]").addEventListener("input", (event) => {
+  clearTimeout(publicationSearchTimer);
+  document.querySelector("[data-publication-more]").hidden = true;
+  publicationSearchTimer = setTimeout(() => loadPublicationsForStaff(), 300);
+});
 document.querySelector("[data-publication-more]").addEventListener("click", () => loadPublicationsForStaff({ append: true }));
 
 function safeUploadName(value) {
@@ -370,6 +570,7 @@ document.querySelector("[data-publication-form]").addEventListener("submit", asy
   const id = editingPublicationId;
   delete data.id;
   delete data.files;
+  if (id || currentProfile?.role !== "admin") delete data.author_id;
   data.is_important = form.elements.is_important.checked;
   data.expires_at = localDateTimeToIso(form.elements.expires_at.value);
   validatePublicationExpiry();
@@ -388,6 +589,7 @@ document.querySelector("[data-publication-form]").addEventListener("submit", asy
       feedback("[data-publication-feedback]", `Envoi de ${files.length} fichier(s)…`);
       await uploadPublicationFiles(publicationId, files, {
         request,
+        maxUploadBytes,
         completedFiles: completedUploadFiles,
         onFileComplete: () => renderAttachmentList(files)
       });
@@ -458,6 +660,89 @@ document.querySelector("[data-teacher-form]").addEventListener("submit", async (
     await loadTeachers();
   } catch (error) { feedback("[data-teacher-feedback]", error.message, true); }
 });
+
+document.querySelector("[data-class-form]").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    const values = Object.fromEntries(new FormData(form));
+    values.sort_order = Number(values.sort_order);
+    await request("/api/staff/metadata/classes", { method: "POST", body: JSON.stringify(values) });
+    form.reset();
+    feedback("[data-class-feedback]", "Classe ajoutée.");
+    await loadMetadata();
+  } catch (error) {
+    feedback("[data-class-feedback]", error.message, true);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+document.querySelector("[data-subject-form]").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    await request("/api/staff/metadata/subjects", {
+      method: "POST",
+      body: JSON.stringify(Object.fromEntries(new FormData(form)))
+    });
+    form.reset();
+    feedback("[data-subject-feedback]", "Matière ajoutée.");
+    await loadMetadata();
+  } catch (error) {
+    feedback("[data-subject-feedback]", error.message, true);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+document.querySelector("[data-publication-limit-form]").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    const limit = Number(form.elements.teacher_active_publication_limit.value);
+    const saved = await request("/api/staff/settings", {
+      method: "PATCH",
+      body: JSON.stringify({ teacher_active_publication_limit: limit })
+    });
+    form.elements.teacher_active_publication_limit.value = String(saved.teacher_active_publication_limit);
+    feedback("[data-publication-limit-feedback]", "Limite mise à jour.");
+  } catch (error) {
+    feedback("[data-publication-limit-feedback]", error.message, true);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+document.querySelector("[data-upload-size-form]").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    const maxUploadSizeMib = Number(form.elements.max_upload_size_mib.value);
+    const saved = await request("/api/staff/settings", {
+      method: "PATCH",
+      body: JSON.stringify({ max_upload_size_mib: maxUploadSizeMib })
+    });
+    maxUploadBytes = Number(saved.max_upload_size_bytes);
+    form.elements.max_upload_size_mib.value = String(Math.ceil(maxUploadBytes / BYTES_PER_MIB));
+    document.querySelector("[data-upload-limit-label]").textContent = displayUploadLimit(maxUploadBytes);
+    feedback("[data-upload-size-feedback]", "Taille maximale mise à jour.");
+  } catch (error) {
+    feedback("[data-upload-size-feedback]", error.message, true);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+document.querySelector("[data-storage-refresh]").addEventListener("click", loadStorageUsage);
 
 document.querySelector("[data-result-form]").addEventListener("submit", async (event) => {
   event.preventDefault();

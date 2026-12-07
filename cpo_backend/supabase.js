@@ -9,7 +9,12 @@ const ACCESS_COOKIE = "cpo_access";
 const REFRESH_COOKIE = "cpo_refresh";
 const ACCESS_FALLBACK_SECONDS = 3600;
 const REFRESH_IDLE_SECONDS = 12 * 60 * 60;
-const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+const BYTES_PER_MIB = 1024 * 1024;
+const MAX_UPLOAD_SIZE_MIB = Math.floor(Number.MAX_SAFE_INTEGER / BYTES_PER_MIB);
+const MAX_TEACHER_PUBLICATIONS = 2_147_483_647;
+const TEACHER_PUBLICATION_LIMIT_SETTING = "teacher_active_publication_limit";
+const UPLOAD_SIZE_LIMIT_SETTING = "max_upload_size_bytes";
+const TEACHER_PUBLICATION_LIMIT_REACHED = "CPO_TEACHER_PUBLICATION_LIMIT_REACHED";
 const staffLoginRateLimiter = new FixedWindowRateLimiter();
 const ALLOWED_FILE_TYPES = new Set([
   "application/pdf",
@@ -18,8 +23,7 @@ const ALLOWED_FILE_TYPES = new Set([
   "application/vnd.ms-excel",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "image/jpeg",
-  "image/png",
-  "image/webp"
+  "image/png"
 ]);
 
 function configuration() {
@@ -130,6 +134,15 @@ async function supabaseRequest(path, { method = "GET", body, accessToken, admin 
 
 function postgrest(path, options = {}) {
   return supabaseRequest(`/rest/v1/${path}`, options);
+}
+
+async function configuredUploadLimit(accessToken) {
+  const rows = await postgrest(`portal_settings?setting_key=eq.${UPLOAD_SIZE_LIMIT_SETTING}&select=setting_value&limit=1`, { accessToken });
+  const limit = Number(rows?.[0]?.setting_value);
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw Object.assign(new Error("La taille maximale des fichiers n'est pas configurée."), { status: 503 });
+  }
+  return limit;
 }
 
 async function recordAudit(actorId, action, targetType, targetId, metadata = {}) {
@@ -332,10 +345,18 @@ function publicationInput(input, { partial = false } = {}) {
 }
 
 function jsonError(response, error) {
-  if (error.status === 503 && error.message === "SUPABASE_NOT_CONFIGURED") {
+  if (error.code === "23514" && error.message === TEACHER_PUBLICATION_LIMIT_REACHED) {
+    sendJson(response, 409, { error: "La limite de publications actives de votre compte est atteinte. Archivez un contenu avant d’en créer ou d’en restaurer un autre." });
+  } else if (error.code === "23505") {
+    sendJson(response, 409, { error: "Cette valeur existe déjà. Vérifiez le nom puis réessayez." });
+  } else if (error.code === "23514" && error.message === "CPO_UPLOAD_SIZE_LIMIT_REACHED") {
+    sendJson(response, 400, { error: "Le fichier dépasse la taille maximale autorisée. Réduisez sa taille ou contactez l’administrateur." });
+  } else if (error.status === 503 && error.message === "SUPABASE_NOT_CONFIGURED") {
     sendJson(response, 503, { error: "Supabase n'est pas configuré. Ajoutez ses variables au serveur." });
   } else if (error.status === 503 && error.message === "SUPABASE_SECRET_KEY_NOT_CONFIGURED") {
     sendJson(response, 503, { error: "La clé secrète Supabase manque dans la configuration serveur." });
+  } else if (error.status === 503 && error.message === "La taille maximale des fichiers n'est pas configurée.") {
+    sendJson(response, 503, { error: error.message });
   } else if (error.status === 400 || error.status === 413) {
     sendJson(response, error.status, { error: error.message });
   } else {
@@ -396,6 +417,38 @@ export async function handleSupabaseRoute(request, response, url) {
       return sendJson(response, 200, { configured: true, items }), true;
     }
 
+    const publicPublicationMatch = pathname.match(/^\/api\/publications\/([0-9a-f-]{36})$/i);
+    if (method === "GET" && publicPublicationMatch) {
+      if (!UUID_PATTERN.test(publicPublicationMatch[1])) {
+        throw Object.assign(new Error("Identifiant de publication invalide."), { status: 400 });
+      }
+      if (!configuration()) return sendJson(response, 200, { configured: false, item: null }), true;
+      const now = new Date().toISOString();
+      const locale = searchParams.get("locale") === "en" ? "en" : "fr";
+      const query = new URLSearchParams({
+        id: `eq.${publicPublicationMatch[1]}`,
+        status: "eq.published",
+        visibility: "eq.public",
+        locale: `eq.${locale}`,
+        published_at: `lte.${now}`,
+        or: `(expires_at.is.null,expires_at.gt.${now})`,
+        select: "id,kind,title,slug,summary,body,category,locale,is_important,published_at,expires_at,publication_files(id,original_name,content_type,size_bytes,object_path,bucket_id)",
+        limit: "1"
+      });
+      const rows = await postgrest(`publications?${query.toString()}`);
+      const item = rows?.[0];
+      if (!item) return sendJson(response, 404, { error: "Publication introuvable ou non disponible." }), true;
+      const files = item.publication_files || [];
+      item.files = await Promise.all(files.map(async (file) => ({
+        name: file.original_name,
+        content_type: file.content_type,
+        size_bytes: file.size_bytes,
+        url: await signedStorageUrl(file.bucket_id, file.object_path)
+      })));
+      delete item.publication_files;
+      return sendJson(response, 200, { configured: true, item }), true;
+    }
+
     if (pathname === "/api/staff/login" && method === "POST") {
       if (!requireSameOrigin(request, response)) return true;
       const { identifier, email, password } = await readJson(request, 8 * 1024);
@@ -445,6 +498,164 @@ export async function handleSupabaseRoute(request, response, url) {
       return sendJson(response, 200, { configured: true, authenticated: true, user: { id: identity.user.id, email: identity.user.email }, profile: identity.profile }), true;
     }
 
+    if (pathname === "/api/staff/storage" && method === "GET") {
+      const identity = await authenticatedStaff(request, response, ["admin"]);
+      if (!identity) return true;
+      const usage = await postgrest("rpc/cpo_storage_usage", { method: "POST", admin: true, body: {} });
+      const allowedBuckets = new Set(["cpo-public", "cpo-private-documents"]);
+      const buckets = Array.isArray(usage?.buckets) ? usage.buckets
+        .filter((bucket) => allowedBuckets.has(bucket.bucket_id))
+        .map((bucket) => ({
+          bucket_id: bucket.bucket_id,
+          object_count: Number(bucket.object_count) || 0,
+          used_bytes: String(bucket.used_bytes || 0)
+        })) : [];
+      const largestFiles = Array.isArray(usage?.largest_files) ? usage.largest_files
+        .filter((file) => allowedBuckets.has(file.bucket_id))
+        .slice(0, 5)
+        .map((file) => ({
+          bucket_id: file.bucket_id,
+          name: safeString(file.name, 255, "Nom de fichier") || "Fichier sans nom",
+          size_bytes: String(file.size_bytes || 0),
+          created_at: file.created_at || null
+        })) : [];
+      return sendJson(response, 200, { buckets, largest_files: largestFiles }), true;
+    }
+
+    if (pathname === "/api/staff/metadata" && method === "GET") {
+      const identity = await authenticatedStaff(request, response);
+      if (!identity) return true;
+      const [classes, subjects] = await Promise.all([
+        postgrest("school_classes?select=id,name,sort_order,is_active&order=sort_order.asc,name.asc", { accessToken: identity.accessToken }),
+        postgrest("subjects?select=id,name,is_active&order=name.asc", { accessToken: identity.accessToken })
+      ]);
+      return sendJson(response, 200, { classes: classes || [], subjects: subjects || [] }), true;
+    }
+
+    const metadataCollection = pathname.match(/^\/api\/staff\/metadata\/(classes|subjects)$/);
+    if (metadataCollection && method === "POST") {
+      if (!requireSameOrigin(request, response)) return true;
+      const identity = await authenticatedStaff(request, response, ["admin"]);
+      if (!identity) return true;
+      const input = await readJson(request, 4 * 1024);
+      if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some((key) => !["name", "sort_order"].includes(key))) {
+        throw Object.assign(new Error("Catégorie de classe ou matière invalide."), { status: 400 });
+      }
+      const isClass = metadataCollection[1] === "classes";
+      const name = safeString(input.name, isClass ? 80 : 100, isClass ? "Nom de classe" : "Nom de matière", { required: true });
+      const body = { name, is_active: true };
+      if (isClass) {
+        const sortOrder = input.sort_order === undefined ? 0 : input.sort_order;
+        if (!Number.isInteger(sortOrder) || sortOrder < -32768 || sortOrder > 32767) {
+          throw Object.assign(new Error("Ordre de classe invalide."), { status: 400 });
+        }
+        body.sort_order = sortOrder;
+      } else if (input.sort_order !== undefined) {
+        throw Object.assign(new Error("Ordre de matière invalide."), { status: 400 });
+      }
+      const rows = await postgrest(metadataCollection[1] === "classes" ? "school_classes" : "subjects", {
+        method: "POST",
+        accessToken: identity.accessToken,
+        body,
+        prefer: "return=representation"
+      });
+      const item = rows?.[0] || null;
+      await recordAudit(identity.user.id, isClass ? "school_class.created" : "subject.created", metadataCollection[1], item?.id || null, { name });
+      return sendJson(response, 201, { item }), true;
+    }
+
+    const metadataItem = pathname.match(/^\/api\/staff\/metadata\/(classes|subjects)\/([0-9a-f-]{36})$/i);
+    if (metadataItem && method === "PATCH") {
+      if (!requireSameOrigin(request, response)) return true;
+      const identity = await authenticatedStaff(request, response, ["admin"]);
+      if (!identity) return true;
+      if (!UUID_PATTERN.test(metadataItem[2])) return sendJson(response, 400, { error: "Identifiant invalide." }), true;
+      const input = await readJson(request, 4 * 1024);
+      if (!input || typeof input !== "object" || Array.isArray(input) || typeof input.is_active !== "boolean") {
+        throw Object.assign(new Error("Statut de classe ou matière invalide."), { status: 400 });
+      }
+      const isClass = metadataItem[1] === "classes";
+      const table = isClass ? "school_classes" : "subjects";
+      const rows = await postgrest(`${table}?id=eq.${encodeURIComponent(metadataItem[2])}`, {
+        method: "PATCH",
+        accessToken: identity.accessToken,
+        body: { is_active: input.is_active },
+        prefer: "return=representation"
+      });
+      if (!rows?.length) return sendJson(response, 404, { error: "Classe ou matière introuvable." }), true;
+      await recordAudit(identity.user.id, isClass ? "school_class.status_changed" : "subject.status_changed", metadataItem[1], metadataItem[2], { is_active: input.is_active });
+      return sendJson(response, 200, { item: rows[0] }), true;
+    }
+
+    if (pathname === "/api/staff/settings" && method === "GET") {
+      const identity = await authenticatedStaff(request, response, ["admin", "teacher"]);
+      if (!identity) return true;
+      const settings = await postgrest(`portal_settings?setting_key=in.(${UPLOAD_SIZE_LIMIT_SETTING},${TEACHER_PUBLICATION_LIMIT_SETTING})&select=setting_key,setting_value`, { accessToken: identity.accessToken });
+      const uploadSize = settings?.find((setting) => setting.setting_key === UPLOAD_SIZE_LIMIT_SETTING)?.setting_value;
+      if (!Number.isSafeInteger(Number(uploadSize)) || Number(uploadSize) < 1) {
+        throw Object.assign(new Error("La taille maximale des fichiers n'est pas configurée."), { status: 503 });
+      }
+      const payload = { max_upload_size_bytes: Number(uploadSize) };
+      const publicationLimit = settings?.find((setting) => setting.setting_key === TEACHER_PUBLICATION_LIMIT_SETTING)?.setting_value;
+      if (identity.profile.role === "admin" && Number.isSafeInteger(Number(publicationLimit))) {
+        payload.teacher_active_publication_limit = Number(publicationLimit);
+      }
+      return sendJson(response, 200, payload), true;
+    }
+
+    if (pathname === "/api/staff/settings" && method === "PATCH") {
+      if (!requireSameOrigin(request, response)) return true;
+      const identity = await authenticatedStaff(request, response, ["admin"]);
+      if (!identity) return true;
+      const input = await readJson(request, 4 * 1024);
+      if (!input || typeof input !== "object" || Array.isArray(input)) {
+        throw Object.assign(new Error("Réglage de limite invalide."), { status: 400 });
+      }
+      const allowedKeys = new Set(["teacher_active_publication_limit", "max_upload_size_mib"]);
+      if (Object.keys(input).some((key) => !allowedKeys.has(key))) {
+        throw Object.assign(new Error("Réglage de limite invalide."), { status: 400 });
+      }
+      const hasPublicationLimit = Object.hasOwn(input, "teacher_active_publication_limit");
+      const hasUploadLimit = Object.hasOwn(input, "max_upload_size_mib");
+      if (!hasPublicationLimit && !hasUploadLimit) {
+        throw Object.assign(new Error("Aucun réglage à mettre à jour."), { status: 400 });
+      }
+      const publicationLimit = input.teacher_active_publication_limit;
+      const uploadSizeMib = input.max_upload_size_mib;
+      if (hasPublicationLimit && (!Number.isSafeInteger(publicationLimit) || publicationLimit < 1 || publicationLimit > MAX_TEACHER_PUBLICATIONS)) {
+        throw Object.assign(new Error("La limite doit être un nombre entier positif."), { status: 400 });
+      }
+      if (hasUploadLimit && (!Number.isSafeInteger(uploadSizeMib) || uploadSizeMib < 1 || uploadSizeMib > MAX_UPLOAD_SIZE_MIB)) {
+        throw Object.assign(new Error("La taille maximale doit être un nombre entier de Mo valide."), { status: 400 });
+      }
+      const updatedSettings = {};
+      for (const [provided, key, value, action] of [
+        [hasPublicationLimit, TEACHER_PUBLICATION_LIMIT_SETTING, publicationLimit, "teacher.publication_limit.updated"],
+        [hasUploadLimit, UPLOAD_SIZE_LIMIT_SETTING, hasUploadLimit ? uploadSizeMib * BYTES_PER_MIB : null, "upload.size_limit.updated"]
+      ]) {
+        if (!provided) continue;
+        const filter = `portal_settings?setting_key=eq.${key}`;
+        const current = await postgrest(`${filter}&select=setting_value&limit=1`, { accessToken: identity.accessToken });
+        if (!current?.length) throw Object.assign(new Error("Le réglage demandé est introuvable."), { status: 503 });
+        const updated = await postgrest(filter, {
+          method: "PATCH",
+          accessToken: identity.accessToken,
+          body: { setting_value: value, updated_by: identity.user.id },
+          prefer: "return=representation"
+        });
+        if (!updated?.length) throw Object.assign(new Error("Le réglage demandé n’a pas été confirmé."), { status: 503 });
+        updatedSettings[key] = Number(updated[0].setting_value);
+        await recordAudit(identity.user.id, action, "portal_setting", key, {
+          previous_value: Number(current[0].setting_value),
+          value: updatedSettings[key]
+        });
+      }
+      const payload = {};
+      if (hasPublicationLimit) payload.teacher_active_publication_limit = updatedSettings[TEACHER_PUBLICATION_LIMIT_SETTING];
+      if (hasUploadLimit) payload.max_upload_size_bytes = updatedSettings[UPLOAD_SIZE_LIMIT_SETTING];
+      return sendJson(response, 200, payload), true;
+    }
+
     if (pathname === "/api/staff/password" && method === "POST") {
       if (!requireSameOrigin(request, response)) return true;
       const identity = await authenticatedStaff(request, response, ["admin", "teacher"], true);
@@ -480,6 +691,10 @@ export async function handleSupabaseRoute(request, response, url) {
       if (!["all", "drafts", "expired", "archived"].includes(state)) {
         throw Object.assign(new Error("Filtre de publication invalide."), { status: 400 });
       }
+      const search = (searchParams.get("q") || "").trim();
+      if (Array.from(search).length > 120 || /[\u0000-\u001f\u007f]/.test(search)) {
+        throw Object.assign(new Error("La recherche doit contenir au maximum 120 caractères."), { status: 400 });
+      }
       const requestedOffset = Number(searchParams.get("offset"));
       const offset = Number.isFinite(requestedOffset) ? Math.max(0, Math.min(Math.trunc(requestedOffset), 10_000)) : 0;
       const query = new URLSearchParams({ select: "id,author_id,kind,status,visibility,locale,title,slug,summary,body,category,class_id,subject_id,is_important,published_at,expires_at,created_at,updated_at,publication_files(id,original_name,content_type,object_path,bucket_id,is_public)", order: "updated_at.desc,id.desc", limit: "51", offset: String(offset) });
@@ -488,6 +703,11 @@ export async function handleSupabaseRoute(request, response, url) {
       if (state === "expired") {
         query.set("status", "eq.published");
         query.set("and", `(expires_at.not.is.null,expires_at.lte.${new Date().toISOString()})`);
+      }
+      if (search) {
+        const escaped = search.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replace(/[%_*]/g, "\\$&");
+        const pattern = `"*${escaped}*"`;
+        query.set("or", `(title.ilike.${pattern},summary.ilike.${pattern},body.ilike.${pattern})`);
       }
       const rows = await postgrest(`publications?${query.toString()}`, { accessToken: identity.accessToken });
       const hasMore = (rows || []).length > 50;
@@ -572,7 +792,8 @@ export async function handleSupabaseRoute(request, response, url) {
       const sizeBytes = Number(input.size_bytes);
       if (!UUID_PATTERN.test(publicationId)) throw Object.assign(new Error("Identifiant de publication invalide."), { status: 400 });
       if (!ALLOWED_FILE_TYPES.has(contentType)) throw Object.assign(new Error("Ce format de fichier n'est pas autorisé."), { status: 400 });
-      if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_UPLOAD_BYTES) throw Object.assign(new Error("Le fichier dépasse la limite de 100 Mo ou sa taille est invalide."), { status: 400 });
+      const uploadLimit = await configuredUploadLimit(identity.accessToken);
+      if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > uploadLimit) throw Object.assign(new Error(`Le fichier dépasse la limite autorisée de ${Math.ceil(uploadLimit / BYTES_PER_MIB)} Mo ou sa taille est invalide.`), { status: 400 });
       const publication = await postgrest(`publications?id=eq.${encodeURIComponent(publicationId)}&select=id,author_id,status,visibility&limit=1`, { accessToken: identity.accessToken });
       const record = publication?.[0];
       if (!record || (identity.profile.role !== "admin" && record.author_id !== identity.user.id)) {
@@ -604,7 +825,8 @@ export async function handleSupabaseRoute(request, response, url) {
       if (!UUID_PATTERN.test(publicationId) || objectPath.split("/")[0] !== identity.user.id || objectPath.split("/")[1] !== publicationId) {
         throw Object.assign(new Error("Chemin de fichier invalide."), { status: 400 });
       }
-      if (!ALLOWED_FILE_TYPES.has(contentType) || !Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > MAX_UPLOAD_BYTES) {
+      const uploadLimit = await configuredUploadLimit(identity.accessToken);
+      if (!ALLOWED_FILE_TYPES.has(contentType) || !Number.isSafeInteger(sizeBytes) || sizeBytes < 1 || sizeBytes > uploadLimit) {
         throw Object.assign(new Error("Métadonnées de fichier invalides."), { status: 400 });
       }
       const publication = await postgrest(`publications?id=eq.${encodeURIComponent(publicationId)}&select=id,author_id,status,visibility&limit=1`, { accessToken: identity.accessToken });

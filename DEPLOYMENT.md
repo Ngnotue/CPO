@@ -1,13 +1,10 @@
 # Déploiement CPO
 
-## URL de production recommandée
+## Hébergement actuel et domaine
 
-Choisir un domaine professionnel, par exemple :
+Le site CPO est actuellement déployé sur son domaine temporaire Hostinger depuis la branche `main` du dépôt `Ngnotue/CPO`. La racine de l'application est le dépôt entier (`.`), le point d'entrée est `cpo_backend/server.js`, avec Node.js 22 et npm.
 
-- https://www.cpo-ecole.com
-- https://www.collegepriveouest.com
-
-La valeur réelle devra être ajoutée dans la variable d'environnement `APP_URL` sur l'hébergeur.
+Le domaine communiqué pour le collège est `cpo.org`, mais il affiche actuellement un site tiers (« Chief Payroll Officers ») et n'apparaît pas dans le compte Hostinger consulté. Sa propriété et sa disponibilité doivent être vérifiées avant toute modification. Ne pas modifier son DNS ni ses serveurs de noms sans vérification et accord explicite. Une fois le domaine officiel confirmé et configuré avec HTTPS, définir l'URL correspondante dans `APP_URL` sur l'hébergeur.
 
 ## Variables d'environnement
 
@@ -15,7 +12,7 @@ Dans l’environnement de production, configurer :
 
 ```env
 PORT=8000
-APP_URL=https://www.cpo-ecole.com
+APP_URL=https://votre-domaine-confirme.example
 CONTACT_RECIPIENT=nnoguem@gmail.com
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=465
@@ -24,6 +21,8 @@ SMTP_TLS_REJECT_UNAUTHORIZED=true
 SMTP_USER=your-sender@gmail.com
 SMTP_PASSWORD=your-app-password
 ```
+
+L'exemple décrit une configuration SMTP. Pour utiliser Brevo ou Supabase, voir les variables documentées dans `cpo_backend/.env.example`. Ne jamais placer de secrets dans le dépôt.
 
 ## Déploiement sur Render
 

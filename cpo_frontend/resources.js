@@ -59,12 +59,12 @@ function createCard(item, fallbackLanguage = false) {
     summary.textContent = item.summary;
     card.append(summary);
   }
-  if (item.body?.trim()) {
-    const body = document.createElement("p");
-    body.className = "resource-body";
-    body.textContent = item.body;
-    card.append(body);
-  }
+  const detailsLink = document.createElement("a");
+  detailsLink.className = "text-link resource-details-link";
+  const contentLocale = fallbackLanguage ? "fr" : (document.documentElement.lang === "en" ? "en" : "fr");
+  detailsLink.href = `publication.html?id=${encodeURIComponent(item.id)}&locale=${contentLocale}`;
+  detailsLink.textContent = t("news.readMore");
+  card.append(detailsLink);
   for (const file of item.files || []) {
     if (!file.url) continue;
     const link = document.createElement("a");

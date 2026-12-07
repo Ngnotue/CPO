@@ -40,3 +40,26 @@ test("prevalidation skips previously finalized files and permits the maximum fil
   assert.equal(requests[0].payload.original_name, "maximum.pdf");
   assert.equal(completedFiles.has(pending), true);
 });
+
+test("upload prevalidation uses the configured per-file maximum", async () => {
+  const maximum = 12 * 1024 * 1024;
+  const valid = { name: "limite.pdf", type: "application/pdf", size: maximum };
+  let requests = 0;
+  await uploadPublicationFiles("publication-1", [valid], {
+    maxUploadBytes: maximum,
+    request: async (path) => {
+      requests += 1;
+      return path.endsWith("/sign") ? { upload_url: "https://example.test/upload", object_path: "file-path" } : {};
+    },
+    fetchImpl: async () => ({ ok: true })
+  });
+  assert.equal(requests, 2);
+
+  requests = 0;
+  await assert.rejects(uploadPublicationFiles("publication-1", [{ ...valid, size: maximum + 1 }], {
+    maxUploadBytes: maximum,
+    request: async () => { requests += 1; return {}; },
+    fetchImpl: async () => ({ ok: true })
+  }), /Format ou taille non autorisé/);
+  assert.equal(requests, 0);
+});

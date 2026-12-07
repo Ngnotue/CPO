@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=de3faad" />
   </head>
   <body>
     <header class="site-header site-header--inner staff-header">
@@ -63,6 +63,9 @@
               <div class="staff-field-grid">
                 <label><span>Titre</span><input type="text" name="title" maxlength="220" required /></label>
                 <label><span>Rubrique</span><select name="kind"><option value="news">Actualité</option><option value="announcement">Annonce</option><option value="event">Événement</option><option value="course">Cours</option><option value="exercise">Exercice</option><option value="resource">Ressource</option></select></label>
+                <label class="staff-publication-author" data-publication-author-field hidden><span>Auteur</span><select name="author_id" data-publication-author><option value="">Moi, l’administrateur</option></select></label>
+                <label><span>Classe concernée (facultatif)</span><select name="class_id" data-class-select><option value="">Toutes les classes</option></select></label>
+                <label><span>Matière (facultatif)</span><select name="subject_id" data-subject-select><option value="">Toutes les matières</option></select></label>
                 <label><span>Langue</span><select name="locale"><option value="fr">Français</option><option value="en">English</option></select></label>
                 <label><span>Catégorie (facultative)</span><input type="text" name="category" maxlength="100" /></label>
                 <label><span>Expire le (facultatif)</span><input type="datetime-local" name="expires_at" data-publication-expiry /></label>
@@ -70,7 +73,7 @@
               <p class="staff-form-hint" data-expiry-hint hidden></p>
               <label><span>Résumé</span><textarea name="summary" rows="2" maxlength="600"></textarea></label>
               <label><span>Texte</span><textarea name="body" rows="7" maxlength="50000"></textarea></label>
-              <label><span>Pièces jointes (PDF, Word, Excel, JPEG ou PNG · 100 Mo maximum par fichier)</span><input type="file" name="files" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" data-publication-files /></label>
+              <label><span>Pièces jointes (PDF, Word, Excel, JPEG ou PNG · <strong data-upload-limit-label>100 Mo</strong> maximum par fichier)</span><input type="file" name="files" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" data-publication-files /></label>
               <div class="staff-attachments" data-attachment-list aria-live="polite"></div>
               <div class="staff-field-grid staff-publication-options">
                 <label><span>Publication</span><select name="status"><option value="draft">Brouillon</option><option value="published">Publier</option></select></label>
@@ -84,7 +87,7 @@
           </section>
 
           <section class="staff-module text-block" aria-labelledby="publication-list-title">
-            <div class="staff-module-heading"><div><p class="eyebrow">Brouillons et publications</p><h2 id="publication-list-title">Mes contenus</h2></div><label class="staff-list-filter"><span>Afficher</span><select data-publication-state><option value="all">Tous mes contenus</option><option value="drafts">Brouillons</option><option value="expired">Publications expirées</option><option value="archived">Contenus archivés</option></select></label></div>
+            <div class="staff-module-heading"><div><p class="eyebrow">Brouillons et publications</p><h2 id="publication-list-title" data-publication-list-title>Mes contenus</h2></div><label class="staff-publication-search"><span>Rechercher un contenu</span><input type="search" maxlength="120" autocomplete="off" data-publication-search placeholder="Titre, résumé ou texte" /></label><label class="staff-list-filter"><span>Afficher</span><select data-publication-state><option value="all">Tous mes contenus</option><option value="drafts">Brouillons</option><option value="expired">Publications expirées</option><option value="archived">Contenus archivés</option></select></label></div>
             <div class="staff-list" data-publication-list><p>Chargement…</p></div>
             <button class="staff-secondary staff-publications-more" type="button" data-publication-more hidden>Voir plus</button>
           </section>
@@ -104,6 +107,60 @@
               <p class="form-feedback" role="status" data-teacher-feedback></p>
             </form>
             <div class="staff-list" data-teacher-list></div>
+          </section>
+
+          <section class="staff-module text-block" data-admin-panel hidden aria-labelledby="curriculum-title">
+            <p class="eyebrow">Organisation pédagogique</p><h2 id="curriculum-title">Classes et matières</h2>
+            <p>Les listes ci-dessous alimentent les choix des publications. Désactivez une entrée plutôt que de la supprimer pour conserver ses références dans les contenus existants.</p>
+            <div class="curriculum-admin-grid">
+              <div class="curriculum-admin-column">
+                <h3>Classes et niveaux</h3>
+                <form class="staff-form" data-class-form>
+                  <label><span>Nom de la classe</span><input type="text" name="name" maxlength="80" required /></label>
+                  <label><span>Ordre d’affichage</span><input type="number" name="sort_order" min="-32768" max="32767" step="1" value="0" inputmode="numeric" required /></label>
+                  <button class="button button-dark" type="submit"><span>Ajouter la classe</span><span aria-hidden="true">↗</span></button>
+                  <p class="form-feedback" role="status" data-class-feedback></p>
+                </form>
+                <div class="staff-list" data-class-list aria-live="polite"></div>
+              </div>
+              <div class="curriculum-admin-column">
+                <h3>Matières</h3>
+                <form class="staff-form" data-subject-form>
+                  <label><span>Nom de la matière</span><input type="text" name="name" maxlength="100" required /></label>
+                  <button class="button button-dark" type="submit"><span>Ajouter la matière</span><span aria-hidden="true">↗</span></button>
+                  <p class="form-feedback" role="status" data-subject-feedback></p>
+                </form>
+                <div class="staff-list" data-subject-list aria-live="polite"></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="staff-module text-block" data-admin-panel hidden aria-labelledby="publication-limit-title">
+            <p class="eyebrow">Paramètres</p><h2 id="publication-limit-title">Limite par professeur</h2>
+            <p>La limite s’applique aux contenus non archivés. Les brouillons et les publications expirées comptent aussi; archiver un contenu libère une place.</p>
+            <form class="staff-form" data-publication-limit-form>
+              <label><span>Nombre maximum de contenus actifs</span><input type="number" name="teacher_active_publication_limit" min="1" max="2147483647" step="1" inputmode="numeric" required /></label>
+              <p class="staff-help">Valeur initiale : 40. Seuls les administrateurs peuvent modifier ce réglage.</p>
+              <button class="button button-dark" type="submit"><span>Enregistrer la limite</span><span aria-hidden="true">↗</span></button>
+              <p class="form-feedback" role="status" data-publication-limit-feedback></p>
+            </form>
+          </section>
+
+          <section class="staff-module text-block" data-admin-panel hidden aria-labelledby="upload-size-title">
+            <p class="eyebrow">Stockage</p><h2 id="upload-size-title">Taille maximale des fichiers</h2>
+            <p>Cette limite est appliquée avant l’envoi et par le stockage. La capacité réellement disponible dépend aussi des limites de votre projet Supabase.</p>
+            <form class="staff-form" data-upload-size-form>
+              <label><span>Maximum par fichier (Mo)</span><input type="number" name="max_upload_size_mib" min="1" max="8589934591" step="1" inputmode="numeric" required /></label>
+              <p class="staff-help">Valeur initiale : 100 Mo. Utilisez un nombre entier; les deux espaces de stockage du CPO seront mis à jour ensemble.</p>
+              <button class="button button-dark" type="submit"><span>Enregistrer la taille maximale</span><span aria-hidden="true">↗</span></button>
+              <p class="form-feedback" role="status" data-upload-size-feedback></p>
+            </form>
+          </section>
+
+          <section class="staff-module text-block" data-admin-panel hidden aria-labelledby="storage-usage-title">
+            <div class="staff-module-heading"><div><p class="eyebrow">Stockage</p><h2 id="storage-usage-title">Utilisation des fichiers</h2></div><button class="staff-secondary" type="button" data-storage-refresh>Actualiser</button></div>
+            <p>Les capacités totale et restante dépendent du forfait Supabase et ne sont pas fournies par son API. Consultez le tableau de bord Supabase pour ces plafonds.</p>
+            <div class="storage-usage-content" data-storage-usage aria-live="polite" aria-busy="true"><p class="staff-list-empty">Chargement de l’utilisation…</p></div>
           </section>
 
           <section class="staff-module text-block" data-admin-panel hidden aria-labelledby="results-title">

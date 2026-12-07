@@ -38,6 +38,37 @@ const translations = {
 };
 
 Object.assign(translations.fr, {
+  "news.readMore": "Lire la publication",
+  "publication.back": "Retour aux actualités",
+  "publication.backResources": "Retour aux ressources",
+  "publication.language.fr": "Version française",
+  "publication.language.en": "English version",
+  "publication.loading": "Chargement de la publication…",
+  "publication.unavailable.title": "La publication n’est pas disponible.",
+  "publication.unavailable.copy": "Le service de publications n’est pas configuré pour le moment.",
+  "publication.notFound.title": "Cette publication est introuvable.",
+  "publication.notFound.copy": "Elle a peut-être expiré ou n’est plus publiée.",
+  "publication.error.title": "Impossible de charger cette publication.",
+  "publication.error.copy": "Vérifiez votre connexion, puis réessayez.",
+  "publication.retry": "Réessayer"
+});
+Object.assign(translations.en, {
+  "news.readMore": "Read publication",
+  "publication.back": "Back to news",
+  "publication.backResources": "Back to resources",
+  "publication.language.fr": "French version",
+  "publication.language.en": "English version",
+  "publication.loading": "Loading publication…",
+  "publication.unavailable.title": "This publication is unavailable.",
+  "publication.unavailable.copy": "The publication service is not configured at the moment.",
+  "publication.notFound.title": "This publication could not be found.",
+  "publication.notFound.copy": "It may have expired or is no longer published.",
+  "publication.error.title": "This publication could not be loaded.",
+  "publication.error.copy": "Check your connection, then try again.",
+  "publication.retry": "Try again"
+});
+
+Object.assign(translations.fr, {
   "news.important": "À la une",
   "news.more": "Voir les actualités précédentes",
   "resources.important": "À la une",
@@ -156,12 +187,11 @@ function renderNewsEntry(item, language) {
     article.append(importance);
   }
   article.append(title, summary);
-  if (item.body?.trim()) {
-    const body = document.createElement("p");
-    body.className = "news-entry-body";
-    body.textContent = item.body;
-    article.append(body);
-  }
+  const readMore = document.createElement("a");
+  readMore.className = "text-link news-entry-more";
+  readMore.href = `publication.html?id=${encodeURIComponent(item.id)}&locale=${language}`;
+  readMore.textContent = translations[language]["news.readMore"];
+  article.append(readMore);
   for (const file of item.files || []) {
     if (!file.url) continue;
     const link = document.createElement("a");

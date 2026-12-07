@@ -171,6 +171,79 @@ test("public publication feed selects and returns the full publication body", as
   }
 });
 
+test("public publication detail returns a full published article in the requested locale", async () => {
+  const oldEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY
+  };
+  const originalFetch = globalThis.fetch;
+  const publicationId = "33333333-3333-4333-8333-333333333333";
+  const file = { id: "22222222-2222-4222-8222-222222222222", original_name: "avis.pdf", content_type: "application/pdf", size_bytes: 2048, bucket_id: "cpo-private-documents", object_path: "private/path/avis.pdf" };
+  const publication = { id: publicationId, kind: "announcement", title: "School update", body: "Full published article text.", publication_files: [file] };
+  let publicationQuery;
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_PUBLISHABLE_KEY = "publishable-test-key";
+  process.env.SUPABASE_SECRET_KEY = "secret-test-key";
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.pathname.startsWith("/storage/v1/object/sign/")) {
+      return new Response(JSON.stringify({ signedURL: "/object/sign/cpo-private-documents/signed/avis.pdf?token=test" }), { status: 200 });
+    }
+    publicationQuery = url.searchParams;
+    return new Response(JSON.stringify([publication]), { status: 200 });
+  };
+  try {
+    const { handled, response } = await call(`/api/publications/${publicationId}?locale=en`);
+    assert.equal(handled, true);
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.json(), {
+      configured: true,
+      item: {
+        id: publicationId,
+        kind: "announcement",
+        title: "School update",
+        body: "Full published article text.",
+        files: [{ name: file.original_name, content_type: file.content_type, size_bytes: file.size_bytes, url: "https://example.supabase.co/storage/v1/object/sign/cpo-private-documents/signed/avis.pdf?token=test" }]
+      }
+    });
+    assert.equal("object_path" in response.json().item.files[0], false);
+    assert.equal(publicationQuery.get("id"), `eq.${publicationId}`);
+    assert.equal(publicationQuery.get("status"), "eq.published");
+    assert.equal(publicationQuery.get("visibility"), "eq.public");
+    assert.equal(publicationQuery.get("locale"), "eq.en");
+    assert.match(publicationQuery.get("published_at"), /^lte\./);
+    assert.match(publicationQuery.get("or"), /^\(expires_at\.is\.null,expires_at\.gt\./);
+    assert.match(publicationQuery.get("select"), /,body,/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("public publication detail does not reveal unavailable publications", async () => {
+  const oldEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY
+  };
+  const originalFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_PUBLISHABLE_KEY = "publishable-test-key";
+  globalThis.fetch = async () => new Response("[]", { status: 200 });
+  try {
+    const { response } = await call("/api/publications/33333333-3333-4333-8333-333333333333?locale=fr");
+    assert.equal(response.status, 404);
+    assert.deepEqual(response.json(), { error: "Publication introuvable ou non disponible." });
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
 test("public attachments expose format and size with a signed URL but no storage metadata", async () => {
   const oldEnv = {
     SUPABASE_URL: process.env.SUPABASE_URL,
@@ -480,11 +553,12 @@ test("staff publication list filters drafts and expired items on the server", as
   };
   try {
     const headers = { cookie: "cpo_access=test-access" };
-    const drafts = await call("/api/staff/publications?state=drafts&offset=0", { headers });
-    const expired = await call("/api/staff/publications?state=expired&offset=50.9", { headers });
+    const drafts = await call(`/api/staff/publications?state=drafts&offset=0&q=${encodeURIComponent('math, (cours)_%* "A"')}`, { headers });
+    const expired = await call("/api/staff/publications?state=expired&offset=50.9&q=exam", { headers });
     const archived = await call("/api/staff/publications?state=archived", { headers });
     const bounded = await call("/api/staff/publications?state=all&offset=999999", { headers });
     const invalid = await call("/api/staff/publications?state=unknown", { headers });
+    const overlong = await call(`/api/staff/publications?state=all&q=${"a".repeat(121)}`, { headers });
 
     assert.equal(drafts.response.status, 200);
     assert.equal(drafts.response.json().items.length, 50);
@@ -494,14 +568,450 @@ test("staff publication list filters drafts and expired items on the server", as
     assert.equal(listQueries[0].params.get("offset"), "0");
     assert.equal(listQueries[0].params.get("order"), "updated_at.desc,id.desc");
     assert.equal(listQueries[0].authorization, "Bearer test-access");
+    assert.ok(listQueries[0].params.get("or").includes('math, (cours)\\_\\%\\* \\"A\\"'));
+    assert.match(listQueries[0].params.get("or"), /title\.ilike\..*summary\.ilike\..*body\.ilike\./);
     assert.equal(expired.response.status, 200);
     assert.equal(listQueries[1].params.get("status"), "eq.published");
     assert.match(listQueries[1].params.get("and"), /^\(expires_at\.not\.is\.null,expires_at\.lte\./);
     assert.equal(listQueries[1].params.get("offset"), "50");
+    assert.match(listQueries[1].params.get("or"), /exam/);
     assert.equal(archived.response.status, 200);
     assert.equal(listQueries[2].params.get("status"), "eq.archived");
     assert.equal(listQueries[3].params.get("offset"), "10000");
     assert.equal(invalid.response.status, 400);
+    assert.equal(overlong.response.status, 400);
+    assert.equal(listQueries.length, 4);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("administrator can publish on behalf of an active teacher only", async () => {
+  const oldEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY
+  };
+  const originalFetch = globalThis.fetch;
+  const adminId = "11111111-1111-4111-8111-111111111111";
+  const teacherId = "44444444-4444-4444-8444-444444444444";
+  const inserts = [];
+  let teacherIsActive = true;
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_PUBLISHABLE_KEY = "publishable-test-key";
+  process.env.SUPABASE_SECRET_KEY = "secret-test-key";
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: adminId, email: "admin@example.org" }), { status: 200 });
+    if (url.pathname === "/rest/v1/profiles") {
+      const id = url.searchParams.get("id");
+      if (id === `eq.${adminId}`) return new Response(JSON.stringify([{ id: adminId, role: "admin", full_name: "Admin", is_active: true, must_change_password: false }]), { status: 200 });
+      if (id === `eq.${teacherId}`) return new Response(JSON.stringify([{ id: teacherId, role: "teacher", is_active: teacherIsActive }]), { status: 200 });
+    }
+    if (url.pathname === "/rest/v1/publications" && options.method === "POST") {
+      const publication = JSON.parse(options.body);
+      inserts.push(publication);
+      return new Response(JSON.stringify([{ id: "55555555-5555-4555-8555-555555555555", ...publication }]), { status: 201 });
+    }
+    if (url.pathname === "/rest/v1/audit_log" && options.method === "POST") return new Response(null, { status: 201 });
+    throw new Error(`Unexpected mocked request: ${options.method || "GET"} ${url.pathname} ${url.search}`);
+  };
+  try {
+    const headers = { origin: "http://localhost:8000", cookie: "cpo_access=test-access" };
+    const body = JSON.stringify({ title: "Cours de mathématiques", kind: "course", locale: "fr", author_id: teacherId });
+    const created = await call("/api/staff/publications", { method: "POST", headers, body });
+    assert.equal(created.response.status, 201);
+    assert.equal(created.response.json().item.author_id, teacherId);
+    assert.equal(inserts.length, 1);
+
+    teacherIsActive = false;
+    const rejected = await call("/api/staff/publications", { method: "POST", headers, body });
+    assert.equal(rejected.response.status, 400);
+    assert.match(rejected.response.json().error, /membre actif/);
+    assert.equal(inserts.length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("administrator manages classes and subjects while teachers remain read-only", async () => {
+  const oldEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY
+  };
+  const originalFetch = globalThis.fetch;
+  const adminId = "11111111-1111-4111-8111-111111111111";
+  const classId = "33333333-3333-4333-8333-333333333333";
+  const subjectId = "44444444-4444-4444-8444-444444444444";
+  let role = "admin";
+  const writes = [];
+  const auditEvents = [];
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_PUBLISHABLE_KEY = "publishable-test-key";
+  process.env.SUPABASE_SECRET_KEY = "secret-test-key";
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: adminId, email: "staff@example.org" }), { status: 200 });
+    if (url.pathname === "/rest/v1/profiles") return new Response(JSON.stringify([{ id: adminId, role, full_name: "Staff", is_active: true, must_change_password: false }]), { status: 200 });
+    if (["/rest/v1/school_classes", "/rest/v1/subjects"].includes(url.pathname)) {
+      writes.push({ path: url.pathname, method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null, authorization: options.headers?.Authorization });
+      if (options.method === "POST") return new Response(JSON.stringify([{ id: url.pathname.endsWith("school_classes") ? classId : subjectId, ...JSON.parse(options.body) }]), { status: 201 });
+      if (options.method === "PATCH") return new Response(JSON.stringify([{ id: classId, is_active: false }]), { status: 200 });
+      if (url.pathname.endsWith("school_classes")) return new Response(JSON.stringify([{ id: classId, name: "3e", sort_order: 2, is_active: true }]), { status: 200 });
+      return new Response(JSON.stringify([{ id: subjectId, name: "Mathématiques", is_active: true }]), { status: 200 });
+    }
+    if (url.pathname === "/rest/v1/audit_log" && options.method === "POST") {
+      auditEvents.push(JSON.parse(options.body));
+      return new Response(null, { status: 201 });
+    }
+    throw new Error(`Unexpected mocked request: ${options.method || "GET"} ${url.pathname}`);
+  };
+  try {
+    const headers = { origin: "http://localhost:8000", cookie: "cpo_access=test-access" };
+    const metadata = await call("/api/staff/metadata", { headers: { cookie: headers.cookie } });
+    assert.equal(metadata.response.status, 200);
+    assert.deepEqual(metadata.response.json(), {
+      classes: [{ id: classId, name: "3e", sort_order: 2, is_active: true }],
+      subjects: [{ id: subjectId, name: "Mathématiques", is_active: true }]
+    });
+
+    const createdClass = await call("/api/staff/metadata/classes", {
+      method: "POST", headers, body: JSON.stringify({ name: "Terminale", sort_order: 4 })
+    });
+    assert.equal(createdClass.response.status, 201);
+    assert.deepEqual(writes.find((entry) => entry.method === "POST" && entry.path.endsWith("school_classes")).body, { name: "Terminale", is_active: true, sort_order: 4 });
+
+    const createdSubject = await call("/api/staff/metadata/subjects", {
+      method: "POST", headers, body: JSON.stringify({ name: "Physique" })
+    });
+    assert.equal(createdSubject.response.status, 201);
+
+    const deactivated = await call(`/api/staff/metadata/classes/${classId}`, {
+      method: "PATCH", headers, body: JSON.stringify({ is_active: false })
+    });
+    assert.equal(deactivated.response.status, 200);
+    assert.deepEqual(writes.find((entry) => entry.method === "PATCH").body, { is_active: false });
+    assert.equal(auditEvents.length, 3);
+
+    role = "teacher";
+    const denied = await call("/api/staff/metadata/subjects", {
+      method: "POST", headers, body: JSON.stringify({ name: "Chimie" })
+    });
+    assert.equal(denied.response.status, 403);
+    assert.equal(writes.filter((entry) => entry.method === "POST").length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("administrator can read and update publication and upload limits", async () => {
+  const oldEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY
+  };
+  const originalFetch = globalThis.fetch;
+  const userId = "11111111-1111-4111-8111-111111111111";
+  const settingsCalls = [];
+  let auditEvent;
+  const settingValues = new Map([
+    ["teacher_active_publication_limit", 40],
+    ["max_upload_size_bytes", 100 * 1024 * 1024]
+  ]);
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_PUBLISHABLE_KEY = "publishable-test-key";
+  process.env.SUPABASE_SECRET_KEY = "secret-test-key";
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: userId, email: "admin@example.org" }), { status: 200 });
+    if (url.pathname === "/rest/v1/profiles") return new Response(JSON.stringify([{ id: userId, role: "admin", full_name: "Admin", is_active: true, must_change_password: false }]), { status: 200 });
+    if (url.pathname === "/rest/v1/portal_settings") {
+      settingsCalls.push({ url, options });
+      if (options.method === "PATCH") {
+        const body = JSON.parse(options.body);
+        settingValues.set(url.searchParams.get("setting_key").slice(3), body.setting_value);
+        return new Response(JSON.stringify([{ setting_value: body.setting_value }]), { status: 200 });
+      }
+      const keyFilter = url.searchParams.get("setting_key");
+      const keys = keyFilter.startsWith("in.")
+        ? keyFilter.slice(4, -1).split(",")
+        : [keyFilter.slice(3)];
+      return new Response(JSON.stringify(keys.filter((key) => settingValues.has(key)).map((setting_key) => ({ setting_key, setting_value: settingValues.get(setting_key) }))), { status: 200 });
+    }
+    if (url.pathname === "/rest/v1/audit_log" && options.method === "POST") {
+      auditEvent = JSON.parse(options.body);
+      return new Response(null, { status: 201 });
+    }
+    throw new Error(`Unexpected mocked request: ${options.method || "GET"} ${url.pathname}`);
+  };
+  try {
+    const headers = { cookie: "cpo_access=test-access" };
+    const read = await call("/api/staff/settings", { headers });
+    assert.equal(read.response.status, 200);
+    assert.deepEqual(read.response.json(), { teacher_active_publication_limit: 40, max_upload_size_bytes: 100 * 1024 * 1024 });
+    assert.equal(settingsCalls[0].options.headers.Authorization, "Bearer test-access");
+
+    const invalid = await call("/api/staff/settings", {
+      method: "PATCH",
+      headers: { ...headers, origin: "http://localhost:8000" },
+      body: JSON.stringify({ teacher_active_publication_limit: 0 })
+    });
+    assert.equal(invalid.response.status, 400);
+    assert.equal(settingsCalls.length, 1);
+
+    const crossOrigin = await call("/api/staff/settings", {
+      method: "PATCH",
+      headers: { ...headers, origin: "https://attacker.example" },
+      body: JSON.stringify({ teacher_active_publication_limit: 75 })
+    });
+    assert.equal(crossOrigin.response.status, 403);
+    assert.equal(settingsCalls.length, 1);
+
+    const update = await call("/api/staff/settings", {
+      method: "PATCH",
+      headers: { ...headers, origin: "http://localhost:8000" },
+      body: JSON.stringify({ teacher_active_publication_limit: 75 })
+    });
+    assert.equal(update.response.status, 200);
+    assert.deepEqual(update.response.json(), { teacher_active_publication_limit: 75 });
+    const patch = settingsCalls.find(({ options }) => options.method === "PATCH");
+    assert.deepEqual(JSON.parse(patch.options.body), { setting_value: 75, updated_by: userId });
+    assert.equal(patch.options.headers.Authorization, "Bearer test-access");
+    assert.deepEqual(auditEvent.metadata, { previous_value: 40, value: 75 });
+    assert.equal(settingValues.get("teacher_active_publication_limit"), 75);
+
+    const uploadSizeUpdate = await call("/api/staff/settings", {
+      method: "PATCH",
+      headers: { ...headers, origin: "http://localhost:8000" },
+      body: JSON.stringify({ max_upload_size_mib: 250 })
+    });
+    assert.equal(uploadSizeUpdate.response.status, 200);
+    assert.deepEqual(uploadSizeUpdate.response.json(), { max_upload_size_bytes: 250 * 1024 * 1024 });
+    assert.equal(settingValues.get("max_upload_size_bytes"), 250 * 1024 * 1024);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("administrator storage usage endpoint returns safe aggregates and denies teachers", async () => {
+  const oldEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY
+  };
+  const originalFetch = globalThis.fetch;
+  const userId = "11111111-1111-4111-8111-111111111111";
+  const usage = {
+    buckets: [
+      { bucket_id: "cpo-public", object_count: 2, used_bytes: "18432" },
+      { bucket_id: "cpo-private-documents", object_count: 3, used_bytes: "98304" },
+      { bucket_id: "unexpected", object_count: 8, used_bytes: "500000" }
+    ],
+    largest_files: [
+      { bucket_id: "cpo-private-documents", name: "Cours.pdf", size_bytes: "81920", created_at: "2026-11-12T10:00:00Z", object_path: "private/secret/path" },
+      { bucket_id: "unexpected", name: "ignored.exe", size_bytes: "999999", object_path: "outside/path" }
+    ]
+  };
+  let role = "admin";
+  let rpcRequest;
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_PUBLISHABLE_KEY = "publishable-test-key";
+  process.env.SUPABASE_SECRET_KEY = "secret-test-key";
+  globalThis.fetch = async (input, options = {}) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: userId, email: "staff@example.org" }), { status: 200 });
+    if (url.pathname === "/rest/v1/profiles") return new Response(JSON.stringify([{ id: userId, role, full_name: "Staff", is_active: true, must_change_password: false }]), { status: 200 });
+    if (url.pathname === "/rest/v1/rpc/cpo_storage_usage") {
+      rpcRequest = { method: options.method, authorization: options.headers?.Authorization, body: JSON.parse(options.body) };
+      return new Response(JSON.stringify(usage), { status: 200 });
+    }
+    throw new Error(`Unexpected mocked request: ${options.method || "GET"} ${url.pathname}`);
+  };
+  try {
+    const headers = { cookie: "cpo_access=test-access" };
+    const admin = await call("/api/staff/storage", { headers });
+    assert.equal(admin.response.status, 200);
+    assert.deepEqual(admin.response.json(), {
+      buckets: [
+        { bucket_id: "cpo-public", object_count: 2, used_bytes: "18432" },
+        { bucket_id: "cpo-private-documents", object_count: 3, used_bytes: "98304" }
+      ],
+      largest_files: [{ bucket_id: "cpo-private-documents", name: "Cours.pdf", size_bytes: "81920", created_at: "2026-11-12T10:00:00Z" }]
+    });
+    assert.deepEqual(rpcRequest, { method: "POST", authorization: "Bearer secret-test-key", body: {} });
+    assert.doesNotMatch(JSON.stringify(admin.response.json()), /object_path|private\/secret/);
+
+    role = "teacher";
+    rpcRequest = null;
+    const teacher = await call("/api/staff/storage", { headers });
+    assert.equal(teacher.response.status, 403);
+    assert.equal(rpcRequest, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("teacher can read upload settings but cannot update administrator settings", async () => {
+  const oldEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY
+  };
+  const originalFetch = globalThis.fetch;
+  const userId = "11111111-1111-4111-8111-111111111111";
+  let settingsRequests = 0;
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_PUBLISHABLE_KEY = "publishable-test-key";
+  process.env.SUPABASE_SECRET_KEY = "secret-test-key";
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: userId, email: "teacher@example.org" }), { status: 200 });
+    if (url.pathname === "/rest/v1/profiles") return new Response(JSON.stringify([{ id: userId, role: "teacher", full_name: "Teacher", is_active: true, must_change_password: false }]), { status: 200 });
+    if (url.pathname === "/rest/v1/portal_settings") {
+      settingsRequests += 1;
+      return new Response(JSON.stringify([{ setting_key: "max_upload_size_bytes", setting_value: 100 * 1024 * 1024 }]), { status: 200 });
+    }
+    throw new Error(`Unexpected mocked request: ${url.pathname}`);
+  };
+  try {
+    const headers = { cookie: "cpo_access=test-access" };
+    const read = await call("/api/staff/settings", { headers });
+    const update = await call("/api/staff/settings", {
+      method: "PATCH",
+      headers: { ...headers, origin: "http://localhost:8000" },
+      body: JSON.stringify({ teacher_active_publication_limit: 75 })
+    });
+    assert.equal(read.response.status, 200);
+    assert.deepEqual(read.response.json(), { max_upload_size_bytes: 100 * 1024 * 1024 });
+    assert.equal(update.response.status, 403);
+    assert.equal(settingsRequests, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("teacher settings expose the upload cap but not the administrator publication quota", async () => {
+  const oldEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY
+  };
+  const originalFetch = globalThis.fetch;
+  const userId = "11111111-1111-4111-8111-111111111111";
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_PUBLISHABLE_KEY = "publishable-test-key";
+  process.env.SUPABASE_SECRET_KEY = "secret-test-key";
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: userId, email: "teacher@example.org" }), { status: 200 });
+    if (url.pathname === "/rest/v1/profiles") return new Response(JSON.stringify([{ id: userId, role: "teacher", full_name: "Teacher", is_active: true, must_change_password: false }]), { status: 200 });
+    if (url.pathname === "/rest/v1/portal_settings") return new Response(JSON.stringify([{ setting_key: "max_upload_size_bytes", setting_value: 100 * 1024 * 1024 }]), { status: 200 });
+    throw new Error(`Unexpected mocked request: ${url.pathname}`);
+  };
+  try {
+    const { response } = await call("/api/staff/settings", { headers: { cookie: "cpo_access=test-access" } });
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.json(), { max_upload_size_bytes: 100 * 1024 * 1024 });
+    assert.equal("teacher_active_publication_limit" in response.json(), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("upload signing uses the configured limit and rejects an oversized file", async () => {
+  const oldEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY
+  };
+  const originalFetch = globalThis.fetch;
+  const userId = "11111111-1111-4111-8111-111111111111";
+  const publicationId = "33333333-3333-4333-8333-333333333333";
+  let signedUrlRequests = 0;
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_PUBLISHABLE_KEY = "publishable-test-key";
+  process.env.SUPABASE_SECRET_KEY = "secret-test-key";
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: userId, email: "teacher@example.org" }), { status: 200 });
+    if (url.pathname === "/rest/v1/profiles") return new Response(JSON.stringify([{ id: userId, role: "teacher", full_name: "Teacher", is_active: true, must_change_password: false }]), { status: 200 });
+    if (url.pathname === "/rest/v1/portal_settings") return new Response(JSON.stringify([{ setting_value: 10 * 1024 * 1024 }]), { status: 200 });
+    if (url.pathname === "/rest/v1/publications") return new Response(JSON.stringify([{ id: publicationId, author_id: userId, status: "draft", visibility: "private" }]), { status: 200 });
+    if (url.pathname.includes("/storage/v1/object/upload/sign/")) signedUrlRequests += 1;
+    throw new Error(`Unexpected mocked request: ${url.pathname}`);
+  };
+  try {
+    const { response } = await call("/api/staff/uploads/sign", {
+      method: "POST",
+      headers: { origin: "http://localhost:8000", cookie: "cpo_access=test-access" },
+      body: JSON.stringify({ publication_id: publicationId, original_name: "cours.pdf", content_type: "application/pdf", size_bytes: 10 * 1024 * 1024 + 1 })
+    });
+    assert.equal(response.status, 400);
+    assert.match(response.json().error, /10 Mo/);
+    assert.equal(signedUrlRequests, 0);
+    const unsupported = await call("/api/staff/uploads/sign", {
+      method: "POST",
+      headers: { origin: "http://localhost:8000", cookie: "cpo_access=test-access" },
+      body: JSON.stringify({ publication_id: publicationId, original_name: "image.webp", content_type: "image/webp", size_bytes: 123 })
+    });
+    assert.equal(unsupported.response.status, 400);
+    assert.equal(signedUrlRequests, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(oldEnv)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("teacher publication quota rejection returns a recoverable conflict", async () => {
+  const oldEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY
+  };
+  const originalFetch = globalThis.fetch;
+  const userId = "11111111-1111-4111-8111-111111111111";
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_PUBLISHABLE_KEY = "publishable-test-key";
+  process.env.SUPABASE_SECRET_KEY = "secret-test-key";
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    if (url.pathname === "/auth/v1/user") return new Response(JSON.stringify({ id: userId, email: "teacher@example.org" }), { status: 200 });
+    if (url.pathname === "/rest/v1/profiles") return new Response(JSON.stringify([{ id: userId, role: "teacher", full_name: "Teacher", is_active: true, must_change_password: false }]), { status: 200 });
+    if (url.pathname === "/rest/v1/publications") return new Response(JSON.stringify({ code: "23514", message: "CPO_TEACHER_PUBLICATION_LIMIT_REACHED" }), { status: 400 });
+    throw new Error(`Unexpected mocked request: ${url.pathname}`);
+  };
+  try {
+    const { response } = await call("/api/staff/publications", {
+      method: "POST",
+      headers: { origin: "http://localhost:8000", cookie: "cpo_access=test-access" },
+      body: JSON.stringify({ title: "Cours test", kind: "course", locale: "fr" })
+    });
+    assert.equal(response.status, 409);
+    assert.match(response.json().error, /Archivez un contenu/);
   } finally {
     globalThis.fetch = originalFetch;
     for (const [key, value] of Object.entries(oldEnv)) {

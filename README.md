@@ -105,30 +105,14 @@ résultats nominatifs et journal d'audit.
 
 ### Sécurité retenue
 
-- Les pages publiques ne demandent pas de compte. Elles ne lisent que les
-  publications publiées, publiques, non expirées et dans la langue choisie.
-- Les comptes du personnel sont créés par l'administrateur, pas par inscription
-  publique. Un mot de passe temporaire doit être changé à la première connexion.
-- Les professeurs ne gèrent que leurs propres publications. Les opérations sont
-  contrôlées côté serveur et par les policies Postgres RLS.
-- Les résultats contenant le nom d'un élève sont stockés séparément et réservés
-  aux administrateurs. Ils ne sont jamais renvoyés au flux public.
-- Les pièces jointes sont envoyées vers un bucket privé avec des URL signées;
-  les clés Supabase privilégiées restent uniquement sur le backend. Si un
-  envoi partiel échoue, l'éditeur conserve la publication et permet de reprendre
-  sans renvoyer les fichiers déjà finalisés.
-- Le backend limite les connexions répétées pour un même identifiant et limite
-  les demandes de contact répétées depuis une même adresse e-mail. Ces limites
-  sont conservées en mémoire du processus et complètent, sans remplacer, les
-  protections de Supabase Auth et du fournisseur e-mail.
-- Les cookies de renouvellement du portail expirent après 12 heures sans
-  renouvellement d'activité; les connexions actives les renouvellent avec la
-  session Supabase.
-- Le journal administrateur conserve les changements de publications, les
-  suppressions de pièces jointes, la gestion des comptes professeurs et les
-  créations de résultats privés, sans y recopier les notes ou noms d'élèves.
+- Le flux public ne renvoie que les publications publiques, publiées et non expirées.
+- Les comptes du personnel nécessitent une authentification ; les autorisations sont contrôlées côté serveur et par les policies Postgres RLS.
+- Les résultats nominatifs sont réservés aux administrateurs et ne sont pas renvoyés au flux public.
+- Les clés Supabase privilégiées restent sur le backend. Les fichiers déjà finalisés ne sont pas renvoyés lors de la reprise d'un envoi partiel.
+- Les limites de tentatives de connexion et de contact sont conservées en mémoire du processus ; elles complètent les protections des services externes.
+- Les sessions utilisent des cookies et sont renouvelées avec la session Supabase.
+- Les actions administratives sont enregistrées dans le journal d'audit sans recopier les résultats nominatifs.
 - La validation des certificats TLS SMTP est toujours activée dans le backend.
-
 ### Préparer Supabase
 
 1. Créer un projet Supabase et désactiver les inscriptions ouvertes dans Auth.
@@ -170,7 +154,9 @@ nominatifs.
 
 - `GET /api/publications` renvoie uniquement les actualités publiques publiées,
   non expirées, dans la langue demandée (`fr` ou `en`). La page d'accueil en
-  affiche six à la fois et permet de charger les précédentes.
+  affiche six à la fois et permet de charger les précédentes. Chaque actualité
+  ou ressource publique peut aussi être ouverte sur sa page détaillée, avec son
+  texte complet et ses pièces jointes autorisées.
 - `/staff.html` fournit une connexion, le changement obligatoire du mot de
   passe temporaire, la gestion des publications et, pour l'administrateur, la
   création/suspension de comptes professeurs et l'enregistrement privé de
@@ -190,16 +176,30 @@ nominatifs.
   temporaires que pour des pièces jointes de publications publiques.
 - Les résultats contenant le nom d'un élève ne sont pas publics; les policies
   RLS les réservent au rôle administrateur.
+- La taille maximale des fichiers est configurable par un administrateur dans
+  le portail. Le backend, les métadonnées et les buckets Supabase appliquent
+  cette valeur; les limites du forfait Supabase restent prioritaires.
+- L’administration peut consulter le nombre et le volume des fichiers dans
+  chaque bucket ainsi que les cinq fichiers les plus volumineux. La capacité
+  totale et restante dépend du forfait Supabase et doit être vérifiée dans son
+  tableau de bord.
+- L’administrateur maintient les classes et matières officielles dans le portail.
+  Les publications peuvent y être associées; une classe ou matière inutilisée
+  peut être désactivée sans effacer ses références existantes.
 
 ### Mise en service
 
 1. Créer un projet Supabase et garder désactivée l'inscription publique dans
    Supabase Auth. Les comptes du personnel doivent être créés par
    l'administrateur.
-2. Depuis le répertoire du projet, appliquer
-   `supabase/migrations/20261108140000_cpo_portal.sql` avec la Supabase CLI
-   (`supabase db push`) ou l'éditeur SQL Supabase. Vérifier la migration et ses
-   policies dans le projet de préproduction avant la production.
+2. Depuis le répertoire du projet, appliquer toutes les migrations dans l'ordre
+    avec la Supabase CLI (`supabase db push`) ou l'éditeur SQL Supabase :
+    `20261108140000_cpo_portal.sql`,
+    `20261112110000_teacher_publication_limit.sql`,
+    `20261112120000_configurable_upload_size.sql` et
+    `20261112130000_storage_usage_monitor.sql`,
+    `20261112140000_curriculum_metadata_admin.sql`. Vérifier les migrations et
+    leurs policies dans le projet de préproduction avant la production.
 3. Créer le premier utilisateur administrateur dans Supabase Auth. Copier son
    UUID puis l'associer à son profil via l'éditeur SQL :
 
@@ -467,7 +467,14 @@ Exemple de configuration initiale possible :
 - limite supérieure configurable selon les capacités du serveur ;
 - possibilité d’augmenter ultérieurement la capacité.
 
+
 La plateforme devra afficher clairement la taille maximale autorisée avant l’envoi.
+
+La configuration initiale est de 100 Mo par fichier. Un administrateur peut
+modifier la valeur dans l'espace du personnel après application de la migration
+`20261112120000_configurable_upload_size.sql`. Supabase et son forfait peuvent
+imposer une limite inférieure; augmenter le réglage CPO ne relève pas ces limites
+externes.
 
 ---
 
@@ -476,6 +483,12 @@ La plateforme devra afficher clairement la taille maximale autorisée avant l’
 Chaque professeur pourra disposer initialement d’une capacité d’environ **40 documents ou publications actives**.
 
 Cette limite devra être configurable.
+
+La configuration initiale est de 40 contenus actifs par professeur et peut être
+modifiée par un administrateur dans l'espace du personnel. Pour ce quota, un
+contenu actif est un brouillon ou une publication non archivée (y compris une
+publication expirée); l'archivage libère une place. Le CPO devra confirmer la
+valeur souhaitée avant la mise en production.
 
 Il serait préférable de ne pas coder définitivement la valeur « 40 ». L’administrateur devra pouvoir modifier cette limite ultérieurement selon les besoins du collège.
 

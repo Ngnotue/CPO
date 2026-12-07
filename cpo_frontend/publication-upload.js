@@ -7,7 +7,7 @@ const ALLOWED_FILE_TYPES = new Set([
   "image/jpeg",
   "image/png"
 ]);
-const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+export const DEFAULT_MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 function safeUploadName(value) {
   return String(value || "fichier").split(/[\\/]/).pop().replace(/[\u0000-\u001f]/g, "").trim();
@@ -16,6 +16,7 @@ function safeUploadName(value) {
 export async function uploadPublicationFiles(publicationId, files, {
   request,
   fetchImpl = globalThis.fetch,
+  maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES,
   completedFiles = new WeakSet(),
   onFileComplete = () => {}
 } = {}) {
@@ -24,7 +25,7 @@ export async function uploadPublicationFiles(publicationId, files, {
   // Validate the entire pending batch before uploading any file.
   const pendingFiles = Array.from(files).filter((file) => !completedFiles.has(file));
   for (const file of pendingFiles) {
-    if (!file || !ALLOWED_FILE_TYPES.has(file.type) || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > MAX_UPLOAD_BYTES) {
+    if (!file || !ALLOWED_FILE_TYPES.has(file.type) || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > maxUploadBytes) {
       throw new Error(`Format ou taille non autorisé : ${safeUploadName(file?.name)}`);
     }
   }

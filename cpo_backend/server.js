@@ -52,10 +52,8 @@ async function handleContact(request, response) {
     console.error("Contact email error:", code);
     const status = error.status === 503 ? 503 : 502;
     const errorMessage = error.status === 503
-      ? "Le service d’envoi n’est pas encore configuré dans Render."
-      : error.code?.startsWith("BREVO_")
-        ? "Brevo n’a pas accepté l’envoi. Vérifiez que l’expéditeur est validé dans Brevo et que la clé API est correcte."
-        : "Le service e-mail est temporairement indisponible. Réessayez plus tard ou écrivez directement à l’adresse indiquée.";
+      ? "Le service d’envoi n’est pas encore configuré."
+      : "Le service e-mail est temporairement indisponible. Réessayez plus tard ou écrivez directement à l’adresse indiquée.";
     return sendJson(response, status, { error: errorMessage, code });
   }
 }
@@ -67,8 +65,8 @@ async function serveStatic(request, response) {
   if (filePath !== rootDirectory && !filePath.startsWith(`${rootDirectory}${sep}`)) return sendJson(response, 403, { error: "Acces refuse." });
   try {
     const content = await readFile(filePath);
-    const contentTypes = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml" };
-    response.writeHead(200, { "Cache-Control": "no-store", "Content-Type": `${contentTypes[extname(filePath)] || "application/octet-stream"}; charset=utf-8` });
+    const contentTypes = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
+    response.writeHead(200, { "Cache-Control": "no-store", "Content-Type": `${contentTypes[extname(filePath).toLowerCase()] || "application/octet-stream"}${/\.(html|css|js|svg)$/i.test(filePath) ? "; charset=utf-8" : ""}` });
     response.end(content);
   } catch {
     sendJson(response, 404, { error: "Ressource introuvable." });

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Publication du Collège Privé de l'Ouest." data-publication-description />
+    <title>Publication | CPO</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css?v=de3faad" />
+  </head>
+  <body>
+    <header class="site-header site-header--inner publication-header">
+      <a class="brand" href="index.html" aria-label="CPO, accueil"><span class="brand-mark">CPO</span><span class="brand-name">Collège Privé<br />de l'Ouest</span></a>
+      <nav class="main-nav" aria-label="Navigation principale">
+        <a href="index.html#actualites" data-i18n="nav.news">Actualités</a>
+        <a href="resources.html" data-i18n="nav.resources">Ressources</a>
+        <a href="admissions.html" data-i18n="nav.admissions">Admissions</a>
+        <a href="contact.html" data-i18n="nav.contact">Contact</a>
+      </nav>
+      <div class="header-actions">
+        <button class="language-toggle" type="button" data-language-toggle aria-label="Changer de langue"><span data-language-label>EN</span></button>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Activer le thème sombre"><svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></svg><svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 15.4A8.5 8.5 0 0 1 8.6 3.3 8.5 8.5 0 1 0 20.7 15.4Z"/></svg><span class="sr-only" data-theme-label>Thème sombre</span></button>
+        <button class="menu-toggle" type="button" data-menu-toggle aria-label="Ouvrir le menu" aria-expanded="false"><span></span><span></span></button>
+      </div>
+    </header>
+
+    <main class="publication-page page-shell" data-publication-view aria-live="polite" aria-busy="true">
+      <a class="text-link publication-back" href="index.html#actualites" data-publication-back data-i18n="publication.back">Retour aux actualités</a>
+      <p class="publication-loading" data-publication-loading data-i18n="publication.loading">Chargement de la publication…</p>
+      <article class="publication-article text-block" data-publication-article hidden>
+        <p class="publication-meta" data-publication-meta></p>
+        <span class="content-importance" data-publication-important hidden></span>
+        <h1 data-publication-title></h1>
+        <p class="publication-summary" data-publication-summary hidden></p>
+        <div class="publication-body" data-publication-body></div>
+        <div class="publication-files" data-publication-files></div>
+      </article>
+      <section class="publication-state" data-publication-state hidden>
+        <h1 data-publication-state-title></h1>
+        <p data-publication-state-copy></p>
+        <button class="button button-dark" type="button" data-publication-retry hidden data-i18n="publication.retry">Réessayer</button>
+      </section>
+    </main>
+
+    <footer class="site-footer"><a class="brand" href="index.html" aria-label="CPO, accueil"><span class="brand-mark">CPO</span><span class="brand-name">Collège Privé<br />de l'Ouest</span></a><p data-i18n="footer.copy">Un cadre pour apprendre, une communauté pour avancer.</p><a class="footer-mail" href="mailto:nnoguem@gmail.com">nnoguem@gmail.com <span aria-hidden="true">↗</span></a><a class="footer-staff-link" href="staff.html" data-i18n="footer.staff">Espace du personnel</a></footer>
+    <script src="script.js"></script>
+    <script src="publication.js" defer></script>
+  </body>
+</html>
