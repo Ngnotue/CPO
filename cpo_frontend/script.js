@@ -350,6 +350,20 @@ if ("IntersectionObserver" in window) {
 
 const contactForm = document.querySelector("[data-contact-form]");
 if (contactForm) {
+Object.assign(translations.fr, {
+  "contact.failure.invalid": "Vérifiez les informations saisies, puis réessayez.",
+  "contact.failure.tooLarge": "Le message est trop long. Réduisez sa longueur, puis réessayez.",
+  "contact.failure.rateLimit": "Trop de tentatives. Patientez avant de réessayer.",
+  "contact.failure.server": "Le message n'a pas pu être envoyé. Réessayez plus tard ou contactez le collège par e-mail.",
+  "contact.failure.network": "Impossible de confirmer l'envoi. Vérifiez votre connexion avant de réessayer."
+});
+Object.assign(translations.en, {
+  "contact.failure.invalid": "Check the information you entered, then try again.",
+  "contact.failure.tooLarge": "The message is too long. Shorten it, then try again.",
+  "contact.failure.rateLimit": "Too many attempts. Please wait before trying again.",
+  "contact.failure.server": "The message could not be sent. Try again later or contact the school by email.",
+  "contact.failure.network": "Could not confirm the message was sent. Check your connection before trying again."
+});
   const subjectSelect = document.createElement("select");
 subjectSelect.name = "subject";
 subjectSelect.required = true;
@@ -387,17 +401,28 @@ contactForm.addEventListener("submit", async (event) => {
   const formData = new FormData(form);
   const feedback = document.querySelector("[data-form-feedback]");
   const submitButton = form.querySelector("button[type=submit]");
+  if (submitButton.disabled) return;
   submitButton.disabled = true;
+  delete feedback.dataset.i18n;
+  feedback.textContent = "";
+  const showFeedback = (key) => {
+    feedback.dataset.i18n = key;
+    feedback.textContent = translations[currentLanguage][key];
+  };
   try {
     const response = await fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(formData)) });
     if (!response.ok) {
-      const result = await response.json().catch(() => ({}));
-      throw new Error(result.error || "Email request failed");
+      const errorKey = response.status === 400 ? "contact.failure.invalid"
+        : response.status === 413 ? "contact.failure.tooLarge"
+        : response.status === 429 ? "contact.failure.rateLimit"
+        : "contact.failure.server";
+      showFeedback(errorKey);
+      return;
     }
-    feedback.textContent = translations[currentLanguage]["contact.success"];
+    showFeedback("contact.success");
     form.reset();
-  } catch (error) {
-    feedback.textContent = error.message || translations[currentLanguage]["contact.error"];
+  } catch {
+    showFeedback("contact.failure.network");
   } finally {
     submitButton.disabled = false;
   }
