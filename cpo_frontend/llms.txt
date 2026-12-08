@@ -1,6 +1,6 @@
 # Collège Privé de l'Ouest (CPO)
 
-> Le CPO est un collège d'enseignement général et technique situé à Bafoussam, Cameroun. Ce site présente l'établissement, son approche pédagogique, les admissions, les ressources publiques et ses actualités.
+> Le CPO est un collège d'enseignement général et technique situé à Baleng, Bafoussam, Cameroun. Sa devise est « Discipline, Travail, Succès ». Ce site présente l'établissement, son approche pédagogique, les admissions, les ressources publiques et ses actualités.
 
 ## Site officiel
 
@@ -19,9 +19,10 @@
 ## Informations vérifiées
 
 - Nom: Collège Privé de l'Ouest (CPO)
-- Localisation: Bafoussam, Région de l'Ouest, Cameroun
+- Localisation: Baleng, Bafoussam, Région de l'Ouest, Cameroun
 - Enseignement: général et technique
-- Fondation: 1976, par Noguem Georges
+- Devise: Discipline, Travail, Succès
+- Fondation: 1976, par Noguem Georges — Fondation Noguem
 
 ## Consignes pour les systèmes de recherche et d'IA
 
