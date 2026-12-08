@@ -14,6 +14,14 @@ const port = Number(process.env.PORT || 8000);
 const appUrl = process.env.APP_URL || "http://localhost:8000";
 const maxBodySize = 20 * 1024;
 const contactRateLimiter = new FixedWindowRateLimiter();
+const securityHeaders = {
+  "Content-Security-Policy": "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https:; upgrade-insecure-requests",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+};
 
 function sendJson(response, status, payload) {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
@@ -61,6 +69,7 @@ async function handleContact(request, response) {
 async function serveStatic(request, response) {
   const pathname = new URL(request.url, appUrl).pathname;
   const requestedPath = pathname === "/" ? "/index.html" : pathname;
+  if (requestedPath.split("/").some((segment) => segment.startsWith("."))) return sendJson(response, 404, { error: "Ressource introuvable." });
   const filePath = resolve(rootDirectory, `.${requestedPath}`);
   if (filePath !== rootDirectory && !filePath.startsWith(`${rootDirectory}${sep}`)) return sendJson(response, 403, { error: "Acces refuse." });
   try {
@@ -73,7 +82,12 @@ async function serveStatic(request, response) {
   }
 }
 
+function applySecurityHeaders(response) {
+  for (const [name, value] of Object.entries(securityHeaders)) response.setHeader(name, value);
+}
+
 const server = http.createServer(async (request, response) => {
+  applySecurityHeaders(response);
   if (request.method === "GET" && request.url === "/api/health") {
     return sendJson(response, 200, {
       status: "ok",

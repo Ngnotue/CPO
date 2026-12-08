@@ -33,6 +33,12 @@ test("server routes pages, publications and unauthenticated staff safely", async
   const home = await fetch(`${url}/?source=test`);
   assert.equal(home.status, 200);
   assert.match(home.headers.get("content-type"), /text\/html/);
+  assert.equal(home.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(home.headers.get("x-frame-options"), "DENY");
+  assert.match(home.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  assert.match(home.headers.get("strict-transport-security"), /max-age=31536000/);
+  assert.equal((await fetch(`${url}/.env`)).status, 404);
+  assert.equal((await fetch(`${url}/images/.hidden`)).status, 404);
   const health = await (await fetch(`${url}/api/health`)).json();
   assert.equal(health.status, "ok");
   assert.equal(health.supabaseConfigured, false);
