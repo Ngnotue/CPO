@@ -65,8 +65,8 @@ async function serveStatic(request, response) {
   if (filePath !== rootDirectory && !filePath.startsWith(`${rootDirectory}${sep}`)) return sendJson(response, 403, { error: "Acces refuse." });
   try {
     const content = await readFile(filePath);
-    const contentTypes = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
-    response.writeHead(200, { "Cache-Control": "no-store", "Content-Type": `${contentTypes[extname(filePath).toLowerCase()] || "application/octet-stream"}${/\.(html|css|js|svg)$/i.test(filePath) ? "; charset=utf-8" : ""}` });
+    const contentTypes = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".ico": "image/x-icon", ".xml": "application/xml", ".txt": "text/plain", ".webmanifest": "application/manifest+json" };
+    response.writeHead(200, { "Cache-Control": "no-store", "Content-Type": `${contentTypes[extname(filePath).toLowerCase()] || "application/octet-stream"}${/\.(html|css|js|svg|xml|txt|webmanifest)$/i.test(filePath) ? "; charset=utf-8" : ""}` });
     response.end(content);
   } catch {
     sendJson(response, 404, { error: "Ressource introuvable." });

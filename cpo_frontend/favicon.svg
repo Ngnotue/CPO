@@ -1,4 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" fill="#173d3a" />
-  <path d="M16 17h32M16 32h22M16 47h32" fill="none" stroke="#f4f1e9" stroke-width="5" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">CPO — Collège Privé de l'Ouest</title>
+  <desc id="desc">Écusson bleu du CPO avec un livre ouvert et une étoile d'excellence.</desc>
+  <defs>
+    <linearGradient id="shield" x1="8" y1="6" x2="55" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#12345b"/>
+      <stop offset="1" stop-color="#2f78a8"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 3 57 11v19c0 14-9.8 25.2-25 31C16.8 55.2 7 44 7 30V11L32 3Z" fill="url(#shield)"/>
+  <path d="M32 7 52 13v17c0 11-7 20.2-20 26-13-5.8-20-15-20-26V13L32 7Z" fill="none" stroke="#8ecae6" stroke-width="2"/>
+  <path d="m17 24 13-5v20l-13-4V24Zm17-5 13 5v11l-13 4V19Z" fill="#fffdf8"/>
+  <path d="M20 25v7l10 3 10-3v-7l-8 3-8-3v17" fill="none" stroke="#12345b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m32 9 1.6 3.3 3.7.5-2.7 2.6.7 3.6-3.3-1.7-3.3 1.7.7-3.6-2.7-2.6 3.7-.5L32 9Z" fill="#fffdf8"/>
+  <path d="M26 45.5h12" stroke="#8ecae6" stroke-width="2.6" stroke-linecap="round"/>
 </svg>

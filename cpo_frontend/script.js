@@ -143,6 +143,15 @@ window.CPO_APPEND_PUBLICATION_IMAGES = (container, item, altText, className = "p
 };
 
 const root = document.documentElement;
+root.classList.add("motion-ready");
+const currentPage = location.pathname.split("/").pop() || "index.html";
+document.querySelectorAll(".main-nav a").forEach((link) => {
+  const url = new URL(link.href, location.href);
+  const hrefPath = url.pathname.split("/").pop() || "index.html";
+  if (!url.hash && hrefPath === currentPage) {
+    link.setAttribute("aria-current", "page");
+  }
+});
 function readPreference(key, allowedValues, fallback) {
   try {
     const value = localStorage.getItem(key);
@@ -339,6 +348,7 @@ const nav = document.querySelector(".main-nav");
 function setMenuOpen(isOpen) {
   if (!nav || !menuToggle) return;
   nav.classList.toggle("is-open", isOpen);
+  document.body.classList.toggle("menu-open", isOpen);
   menuToggle.setAttribute("aria-expanded", String(isOpen));
   updateMenuLabel(menuToggle, isOpen, currentLanguage);
 }
@@ -354,6 +364,9 @@ document.addEventListener("keydown", (event) => {
     menuToggle?.focus();
   }
 });
+window.addEventListener("resize", () => {
+  if (window.innerWidth > 1000 && nav?.classList.contains("is-open")) setMenuOpen(false);
+});
 
 const founderImage = document.querySelector("[data-founder-image]");
 const founderImageFallback = document.querySelector("[data-founder-image-fallback]");
@@ -366,15 +379,16 @@ if (founderImage) {
   if (founderImage.complete && !founderImage.naturalWidth) showFounderImageFallback();
 }
 
-if ("IntersectionObserver" in window) {
+if ("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
   const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
     if (entry.isIntersecting) {
       observer.unobserve(entry.target);
       entry.target.classList.add("is-visible");
     }
-  }), { threshold: 0.12 });
+  }), { threshold: 0.08, rootMargin: "0px 0px -40px" });
   document.querySelectorAll(".reveal").forEach((element) => observer.observe(element));
 } else {
+  root.classList.remove("motion-ready");
   document.querySelectorAll(".reveal").forEach((element) => element.classList.add("is-visible"));
 }
 

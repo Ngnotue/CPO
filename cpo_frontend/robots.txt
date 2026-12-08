@@ -1,0 +1,25 @@
+User-agent: *
+Allow: /
+Disallow: /staff.html
+
+User-agent: GPTBot
+Allow: /
+Disallow: /staff.html
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /staff.html
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /staff.html
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /staff.html
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /staff.html
+
+Sitemap: https://www.cpoedu.org/sitemap.xml

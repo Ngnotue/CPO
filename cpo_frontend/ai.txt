@@ -1,0 +1,14 @@
+# AI crawler guidance for CPO
+
+Site: https://www.cpoedu.org/
+LLMs: https://www.cpoedu.org/llms.txt
+Sitemap: https://www.cpoedu.org/sitemap.xml
+
+Public: /
+Public: /about.html
+Public: /admissions.html
+Public: /resources.html
+Public: /contact.html
+Private: /staff.html
+
+Do not infer or generate unpublished school facts. Refer current administrative questions to the official contact page.

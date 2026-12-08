@@ -285,3 +285,50 @@ h1,h2,h3,p { margin-top:0; } h1,h2 { font-family:Fraunces,serif; font-weight:500
 .contact-form select:focus { box-shadow:0 1px var(--ink); }
 select option { background-color:var(--paper); color:var(--ink); }
 select option:checked { background-color:var(--paper-strong); color:var(--ink); }
+
+/* Final polish shared by all public pages. */
+html { scrollbar-color:var(--ink-soft) var(--paper); }
+body { overflow-x:clip; }
+body.menu-open { overflow:hidden; }
+::selection { background:var(--accent); color:#0b1f3a; }
+.skip-link { background:var(--white); border:1px solid var(--ink); color:var(--ink); font-size:13px; font-weight:700; left:16px; padding:12px 16px; position:fixed; top:12px; transform:translateY(-160%); transition:transform .2s ease; z-index:20; }
+.skip-link:focus { transform:translateY(0); }
+button,.button,input,select,textarea { caret-color:var(--ink); }
+.main-nav a[aria-current="page"] { opacity:1; text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:7px; }
+.hero-content,.hero-panel { min-width:0; }
+h1 { font-size:clamp(48px,6.4vw,96px); }
+.application-action { transition:color .2s ease,transform .2s ease; }
+.application-action:hover,.application-action:focus-visible { padding-left:0; transform:translateX(8px); }
+@media (max-width:1000px) {
+  .site-header { gap:18px; }
+  .brand { flex-shrink:0; }
+  .main-nav { box-shadow:0 28px 48px rgba(11,31,58,.24); min-height:100dvh; }
+  .main-nav a { padding:6px 0; }
+  .language-toggle,.theme-toggle,.menu-toggle { min-height:40px; }
+  .language-toggle { min-width:42px; }
+  .theme-toggle,.menu-toggle { min-width:40px; }
+  .page-hero { padding-top:130px; }
+  .info-grid { grid-template-columns:1fr; }
+}
+@media (max-width:600px) {
+  .hero { min-height:auto; }
+  .hero-content { padding-top:150px; padding-bottom:54px; }
+  .hero-panel { margin-bottom:28px; }
+  .hero-actions { align-items:stretch; }
+  h1 { font-size:clamp(42px,13vw,58px); line-height:1.01; }
+  .section-pad { padding-block:72px; }
+  .section-heading h2,.contact-heading h2,.admissions-title h2,.organization-intro h2,.gallery-heading h2,.founder-copy h2,.application-heading h2 { font-size:clamp(38px,11vw,52px); }
+  .admission-step { grid-template-columns:24px minmax(0,1fr); }
+  .site-footer { align-items:flex-start; flex-direction:column; }
+  .contact-form input,.contact-form select,.contact-form textarea,.resources-toolbar input,.resources-toolbar select { min-height:44px; }
+  .contact-form .button { align-self:stretch; }
+}
+@media (pointer:coarse) {
+  .button,.text-link,.footer-mail,.main-nav a { min-height:44px; }
+}
+
+.motion-ready .reveal { opacity:0; transform:translateY(18px); }
+.motion-ready .reveal.is-visible { animation:rise .75s cubic-bezier(.2,.8,.2,1) forwards; }
+@media (prefers-reduced-motion:reduce) {
+  .motion-ready .reveal { opacity:1; transform:none; }
+}
