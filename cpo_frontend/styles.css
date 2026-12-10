@@ -33,6 +33,7 @@ button { color:inherit; }
 .menu-toggle { display:none; height:34px; padding:8px; width:38px; } .menu-toggle span { background:currentColor; display:block; height:1px; margin:4px 0; width:19px; }
 .hero { background:#12345b; color:#f8fbfd; min-height:min(780px,88vh); overflow:hidden; position:relative; }
 .hero-image { background:radial-gradient(circle at 78% 28%,rgba(142,202,230,.38) 0 9%,transparent 9.2%),radial-gradient(circle at 72% 68%,rgba(63,119,170,.44) 0 19%,transparent 19.2%),linear-gradient(118deg,#0b1f3a 0%,#12345b 48%,#3f77aa 100%); inset:0; position:absolute; }
+.hero-watermark { height:auto; left:50.5%; max-width:none; opacity:.20; pointer-events:none; position:absolute; top:39.5%; transform:translate(-50%,-50%); width:clamp(340px,28.5vw,460px); }
 .hero-content { max-width:760px; padding:clamp(180px,27vh,270px) 5vw 90px; position:relative; z-index:1; }
 .school-type { border-left:2px solid var(--accent); font-size:13px; letter-spacing:.08em; margin:-8px 0 24px; padding-left:12px; text-transform:uppercase; }
 .uniform-note { color:var(--accent); font-size:14px; font-weight:600; margin:24px 0 0; }
@@ -358,6 +359,10 @@ h1 { font-size:clamp(48px,6.4vw,96px); }
 .faq-item p { color:var(--ink-soft); line-height:1.7; margin:-8px 40px 24px 0; max-width:62ch; }
 @media (max-width:1000px) { .faq-section { gap:42px; grid-template-columns:1fr; } }
 @media (max-width:600px) { .faq-item summary { padding-block:20px; } }
+
+@media (max-width:1000px) {
+  .hero-watermark { left:62%; opacity:.07; top:40%; width:min(78vw,430px); }
+}
 
 .footer-address { color:var(--ink); font-style:normal; font-weight:600; }
 .site-footer address { color:var(--ink-soft); font-style:normal; }
