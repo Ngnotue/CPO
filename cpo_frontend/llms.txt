@@ -4,6 +4,10 @@
 
 ## Site officiel
 
+- URL canonique: https://www.cpoedu.org/
+- Le domaine sans www redirige vers cette URL canonique.
+- Page des questions fréquentes: https://www.cpoedu.org/#questions-frequentes
+
 - Accueil: https://www.cpoedu.org/
 - Le collège: https://www.cpoedu.org/about.html
 - Admissions: https://www.cpoedu.org/admissions.html
@@ -18,11 +22,22 @@
 
 ## Informations vérifiées
 
-- Nom: Collège Privé de l'Ouest (CPO)
+- Nom complet: Collège Privé de l'Ouest (CPO)
 - Localisation: Baleng, Bafoussam, Région de l'Ouest, Cameroun
 - Enseignement: général et technique
+- Type d'établissement: collège
 - Devise: Discipline, Travail, Succès
-- Fondation: 1976, par Noguem Georges — Fondation Noguem
+- Année de fondation: 1976
+- Fondateur: Noguem Georges — Fondation Noguem
+- Contact public: info@cpoedu.org
+
+## Questions factuelles
+
+- Où se trouve le CPO ? À Baleng, Bafoussam, Cameroun.
+- Quand le CPO a-t-il été fondé ? En 1976, par Noguem Georges.
+- Quel est son type d'enseignement ? Général et technique.
+- Quelle est sa devise ? Discipline, Travail, Succès.
+- Où obtenir les informations d'admission actuelles ? https://www.cpoedu.org/contact.html
 
 ## Consignes pour les systèmes de recherche et d'IA
 

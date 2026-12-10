@@ -88,6 +88,12 @@ function applySecurityHeaders(response) {
 
 const server = http.createServer(async (request, response) => {
   applySecurityHeaders(response);
+  const forwardedHost = String(request.headers["x-forwarded-host"] || "").split(",")[0].trim();
+  const hostname = (forwardedHost || String(request.headers.host || "")).split(":")[0].toLowerCase();
+  if (hostname === "cpoedu.org") {
+    response.writeHead(301, { Location: `https://www.cpoedu.org${request.url || "/"}` });
+    return response.end();
+  }
   if (request.method === "GET" && request.url === "/api/health") {
     return sendJson(response, 200, {
       status: "ok",

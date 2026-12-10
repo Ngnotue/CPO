@@ -37,6 +37,9 @@ test("server routes pages, publications and unauthenticated staff safely", async
   assert.equal(home.headers.get("x-frame-options"), "DENY");
   assert.match(home.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.match(home.headers.get("strict-transport-security"), /max-age=31536000/);
+  const canonicalRedirect = await fetch(`${url}/admissions.html?source=google`, { headers: { "x-forwarded-host": "cpoedu.org" }, redirect: "manual" });
+  assert.equal(canonicalRedirect.status, 301);
+  assert.equal(canonicalRedirect.headers.get("location"), "https://www.cpoedu.org/admissions.html?source=google");
   assert.equal((await fetch(`${url}/.env`)).status, 404);
   assert.equal((await fetch(`${url}/images/.hidden`)).status, 404);
   const health = await (await fetch(`${url}/api/health`)).json();

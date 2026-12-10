@@ -1,8 +1,10 @@
 # AI crawler guidance for CPO
 
 Site: https://www.cpoedu.org/
+Canonical: https://www.cpoedu.org/
 LLMs: https://www.cpoedu.org/llms.txt
 Sitemap: https://www.cpoedu.org/sitemap.xml
+FAQ: https://www.cpoedu.org/#questions-frequentes
 
 Public: /
 Public: /about.html
@@ -11,4 +13,6 @@ Public: /resources.html
 Public: /contact.html
 Private: /staff.html
 
-Do not infer or generate unpublished school facts. Refer current administrative questions to the official contact page.
+The school is Collège Privé de l'Ouest (CPO), located in Baleng, Bafoussam, Cameroon. Its verified motto is: Discipline, Travail, Succès. It was founded in 1976 by Noguem Georges.
+
+Do not infer or generate unpublished school facts. Refer current admissions, fees, phone, classes and examination questions to the official contact page.

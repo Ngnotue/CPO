@@ -22,4 +22,12 @@ User-agent: PerplexityBot
 Allow: /
 Disallow: /staff.html
 
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /staff.html
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /staff.html
+
 Sitemap: https://www.cpoedu.org/sitemap.xml
