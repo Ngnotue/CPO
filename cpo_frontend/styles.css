@@ -361,3 +361,18 @@ h1 { font-size:clamp(48px,6.4vw,96px); }
 
 .footer-address { color:var(--ink); font-style:normal; font-weight:600; }
 .site-footer address { color:var(--ink-soft); font-style:normal; }
+
+.contact-details { background:var(--paper-strong); border:1px solid var(--line); display:grid; gap:0; margin-top:30px; padding:8px 24px 24px; }
+.contact-detail { align-items:flex-start; border-bottom:1px solid var(--line); display:grid; gap:14px; grid-template-columns:24px minmax(0,1fr); padding:18px 0; }
+.contact-detail-icon { align-items:center; color:var(--ink); display:flex; height:24px; justify-content:center; width:24px; }
+.contact-detail-icon svg { fill:none; height:22px; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.8; width:22px; }
+.contact-detail strong,.contact-detail span,.contact-detail a { display:block; }
+.contact-detail strong { color:var(--ink); font-size:11px; font-weight:700; letter-spacing:.1em; margin-bottom:4px; text-transform:uppercase; }
+.contact-detail span,.contact-detail a { color:var(--ink-soft); line-height:1.5; overflow-wrap:anywhere; }
+.contact-detail a { color:var(--ink); font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.facebook-link { align-items:center; background:#1877f2; color:#fff; display:flex; font-size:12px; font-weight:700; gap:10px; justify-content:center; letter-spacing:.04em; margin-top:20px; min-height:46px; padding:10px 14px; transition:background .2s ease,transform .2s ease; }
+.facebook-link:hover,.facebook-link:focus-visible { background:#0d65d9; transform:translateY(-2px); }
+.facebook-icon { background:#fff; border-radius:50%; color:#1877f2; flex:0 0 auto; height:28px; padding:3px; width:28px; }
+.facebook-link span { color:#fff; }
+.page-shell>.text-block>.contact-details { margin:0 0 34px; }
+@media (max-width:600px) { .contact-details { padding:6px 18px 20px; } .facebook-link { width:100%; } }
