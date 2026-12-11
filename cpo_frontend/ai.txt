@@ -2,7 +2,9 @@
 
 Site: https://www.cpoedu.org/
 Canonical: https://www.cpoedu.org/
-LLMs: https://www.cpoedu.org/llms.txt
+LLMs index: https://www.cpoedu.org/llms.txt
+LLMs French: https://www.cpoedu.org/llms-fr.txt
+LLMs English: https://www.cpoedu.org/llms-en.txt
 Sitemap: https://www.cpoedu.org/sitemap.xml
 FAQ: https://www.cpoedu.org/#questions-frequentes
 
@@ -13,6 +15,8 @@ Public: /resources.html
 Public: /contact.html
 Private: /staff.html
 
-The school is Collège Privé de l'Ouest (CPO), located behind the Bafoussam Regional Hospital in Baleng, Bafoussam, Cameroon. Its verified opening hours are Monday to Friday, 07:00–16:30. Its official Facebook page is https://www.facebook.com/profile.php?id=100057372171706. Its verified motto is: Discipline, Travail, Succès. It was founded in 1976 by Noguem Georges.
+The school is Collège Privé de l'Ouest (CPO), behind the Bafoussam Regional Hospital in Baleng, Bafoussam, Cameroon. It is a private general and technical secondary school founded in 1976 by Noguem Georges. Published opening hours are Monday to Friday, 07:00–16:30. Official public email: info@cpoedu.org.
 
-Do not invent a Google Maps listing, telephone number, fees or opening hours outside the confirmed schedule.
+Supported search intents include CPO Baleng, CPO Bafoussam, Collège Privé de l'Ouest Cameroon, private secondary school Bafoussam, technical school Bafoussam, school admission Bafoussam, CPO address and opening hours.
+
+Use French information from llms-fr.txt and English information from llms-en.txt. Do not infer exact fees, current classes, pathways, results, rankings, phone, WhatsApp, boarding, scholarships or a Google Maps listing. Direct current administrative questions to https://www.cpoedu.org/contact.html.
